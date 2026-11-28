@@ -100,17 +100,24 @@ The solver must account for all of these mechanics when it checks that a level i
 These rules were decided from Geordie's screenshots of Rahel's game (November 28, 2026).
 
 - The cube is solid. Each of its six faces is an N×N grid of cells, and the cube is covered in long, bendy arrows drawn along the cells. An arrow can bend around an edge onto the next face.
-- She turns the cube by dragging (with a little momentum after a flick) and zooms with a pinch. Bigger cubes start more zoomed in.
+- She turns the cube by dragging (with a little momentum after a flick) and zooms with a pinch. Bigger cubes start more zoomed in (a 20×20 cube overflows the screen, as in her game, with cells about 25 points wide), turning slows down while zoomed in, and the bars get a dark backing so they stay readable over the cube. Cubes bigger than 12×12 use sharper face pictures (1536 pixels instead of 1024).
 - When she taps an arrow, it slides head first along its own path. A normal arrow leaves where its head's straight line meets the edge of its face, so it only needs that line to be clear.
 - **Yellow arrows** (from level 20) must travel all the way around the cube before they leave, so the whole ring of cells ahead of the head, over every edge, must be clear. A card explains them the first time.
 - If something is in the way, the arrow slides up to it, bumps, slides back, and **turns red** (and stays red). The arrow it hit flashes.
 - **Red arrows have no limit for now** (decided). The game counts them (`mistakes` in the saved board), so a limit can be added later. Geordie has ideas for this, such as family photos to look at instead of ads (**TBD**).
 - The level is cleared when every arrow is gone. A counter under the level number shows how many arrows are left.
 - Removing an arrow never blocks another, so she can never get stuck. That is why there is no undo.
-- Hint is free: it makes one arrow that can leave right now glow gold, choosing one on a face turned toward her. Restart asks for a second tap.
-- **Levels:** generated in reverse and seeded by the level number. The first arrow placed is the last to leave, and each new arrow only needs a clear line among the arrows already placed, so every level can be cleared. Yellow arrows are placed first. Faces grow from 3×3 at level 1 to 12×12 at level 100. Arrows get longer and bendier, and wrap around edges more often, as levels go up. `tests/check.mjs` checks 600 levels and the exact board of level 37 (the cube generator has its own `GEN_VERSION` in `cube/logic.js`).
+- Hint is free: it makes one arrow that can leave right now glow gold, choosing one that is on screen near the middle. If none is in view, the cube turns to bring one to the centre. Restart asks for a second tap.
+- **Levels:** generated in reverse and seeded by the level number. The first arrow placed is the last to leave, and each new arrow only needs a clear line among the arrows already placed, so every level can be cleared. Yellow arrows are placed first. Faces grow from 3×3 at level 1 to 12×12 at level 100, then to 20×20 at level 200 (Rahel's game goes to about 20×20). A 20×20 level has roughly 300 arrows. Arrows get longer and bendier, and wrap around edges more often, as levels go up. `tests/check.mjs` checks 600 levels and the exact board of level 37 (the cube generator has its own `GEN_VERSION` in `cube/logic.js`).
 - **Look (our own):** a cream cube on the app's dusk background, with arrows in eight colours. Red is kept for mistakes and yellow for loop arrows.
 - **Code:** `cube/logic.js` holds the rules and generator. `cube/game.js` draws the cube with three.js (vendored in `vendor/three/`, version r170). Arrows at rest are painted on the face pictures, and a moving arrow is drawn as a 3D ribbon.
+
+### Other shapes (to discuss next)
+
+- **Leaning toward:** blocky shapes built from cubes (such as a plus sign or stairs), which keep the square grid.
+- **Rule proposed by Geordie:** at an inside corner, an arrow moves on to the next face and keeps going until it reaches an edge it can fly off.
+- **Later, maybe:** a dodecahedron, as a follow-up after the birthday. Its pentagons do not split into a neat square grid, so the rules would need rethinking.
+- **Cheap option:** rectangular boxes (such as 6×8×10), which need almost no new work.
 
 ### Option B: Match-3
 
@@ -158,5 +165,6 @@ Rahel needs an easy way to tell us what she doesn't like.
 
 ## Status
 
+- **November 28, 2026 (evening):** the arrow cube now grows to 20×20 faces by level 200 (version 0.2.1).
 - **November 28, 2026 (later):** the arrow cube is playable (version 0.2.0), with yellow loop arrows, red arrows, hints, and saved progress.
 - **November 28, 2026:** the first complete version of water sort is built: generated and verified levels, all three special mechanics, pour animation, sounds, colour symbols, undo, restart, the spare bottle, the feedback panel (with placeholder form IDs), offline support, and icons. The second game has a "Coming soon" card on the home screen.

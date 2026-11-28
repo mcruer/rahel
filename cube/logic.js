@@ -258,6 +258,10 @@ const SIZE_STEPS = [
   [48, 10],
   [70, 11],
   [100, 12],
+  [125, 14],
+  [150, 16],
+  [175, 18],
+  [200, 20],
 ];
 
 // Red and yellow are left out on purpose: red marks an arrow that bumped,
@@ -273,7 +277,7 @@ export function planLevel(level) {
   return {
     level,
     N,
-    maxLen: Math.min(10, 2 + Math.ceil(N * 0.6)),
+    maxLen: Math.min(12, 2 + Math.ceil(N * 0.6)),
     wrap: level >= 3 ? Math.min(0.7, 0.25 + level * 0.01) : 0,
     turn: Math.min(0.45, 0.2 + level * 0.006),
     loops: level < LOOP_INTRO ? 0 : level === LOOP_INTRO ? 2 : loopCount(level),

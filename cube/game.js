@@ -40,7 +40,8 @@ const canvas = $('cube-canvas');
 const fxCanvas = $('fx');
 const fx = fxCanvas.getContext('2d');
 
-const TEX = 1024; // face picture size in pixels
+// Face picture size in pixels. Big cubes get sharper pictures (see buildCube).
+let TEX = 1024;
 const WIDTH = 0.3; // arrow thickness, in cells
 const HEAD_LEN = 0.44;
 const HEAD_HALF = 0.36;
@@ -77,6 +78,8 @@ const S = {
   pinch: null,
   spin: { x: 0, y: 0 },
   zoom: 1,
+  baseZoom: 1,
+  turn: null, // an automatic turn of the cube, used by Hint
   radius: 1,
   won: false,
   winTimer: null,
@@ -369,6 +372,16 @@ function buildCube() {
     cubeMesh.geometry.dispose();
   }
   const N = S.grid.N;
+  // 1536 pixels keeps 20×20 faces crisp without using too much memory.
+  const size = N <= 12 ? 1024 : 1536;
+  if (size !== TEX) {
+    TEX = size;
+    for (let f = 0; f < 6; f++) {
+      faceCanvases[f].width = TEX;
+      faceCanvases[f].height = TEX;
+      faceTextures[f].dispose();
+    }
+  }
   cubeMesh = new THREE.Mesh(new THREE.BoxGeometry(N, N, N), faceMaterials);
   pivot.add(cubeMesh);
   S.radius = (N * Math.sqrt(3)) / 2;
@@ -443,7 +456,9 @@ function beginBoard(def, board) {
   S.glow.clear();
   S.won = false;
   // Bigger cubes start closer, so their arrows are easier to see and tap.
-  S.zoom = board.N <= 5 ? 1 : 1 + (board.N - 5) * 0.09;
+  S.baseZoom = board.N <= 5 ? 1 : 1 + (board.N - 5) * 0.09;
+  S.zoom = S.baseZoom;
+  S.turn = null;
   S.spin = { x: 0, y: 0 };
   S.particles.clear();
   hide($('win'));
@@ -491,6 +506,7 @@ function onPointerDown(e) {
     /* not important */
   }
   S.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  S.turn = null;
   if (S.pointers.size === 1) {
     const now = performance.now();
     S.gesture = { moved: 0, multi: false, t0: now, lastT: now };
@@ -504,7 +520,8 @@ function onPointerDown(e) {
 }
 
 function rotateBy(dx, dy) {
-  const k = 0.0085;
+  // Turn more slowly when zoomed in, so the surface keeps up with her finger.
+  const k = 0.0085 / Math.pow(S.zoom, 0.8);
   const qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), dx * k);
   const qx = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), dy * k);
   pivot.quaternion.premultiply(qy).premultiply(qx);
@@ -529,7 +546,8 @@ function onPointerMove(e) {
   } else if (S.pointers.size === 2 && S.pinch) {
     const [a, b] = [...S.pointers.values()];
     const dist = Math.hypot(a.x - b.x, a.y - b.y);
-    S.zoom = Math.min(3, Math.max(0.6, (S.pinch.zoom * dist) / S.pinch.dist));
+    const maxZoom = Math.max(3, S.baseZoom * 2.2);
+    S.zoom = Math.min(maxZoom, Math.max(0.6, (S.pinch.zoom * dist) / S.pinch.dist));
     fitCamera();
   }
   kick();
@@ -657,7 +675,8 @@ function stepAnim(a, dt) {
   let done = false;
   if (a.type === 'fly') {
     const end = route.cum[route.cum.length - 1] - route.bodyLen;
-    offset = 7 * a.t + 0.5 * 45 * a.t * a.t;
+    // Bigger cubes have longer journeys, so arrows speed up a little more.
+    offset = 7 * a.t + 0.5 * 45 * Math.max(1, S.grid.N / 10) * a.t * a.t;
     const fadeFrom = end - 6;
     a.material.opacity = offset > fadeFrom ? Math.max(0, 1 - (offset - fadeFrom) / 6) : 1;
     if (offset >= end) done = true;
@@ -715,6 +734,14 @@ function frame(now) {
 
 function update(dt) {
   let busy = S.pointers.size > 0;
+  if (S.turn) {
+    S.turn.t += dt;
+    const p = Math.min(1, S.turn.t / S.turn.dur);
+    const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+    pivot.quaternion.slerpQuaternions(S.turn.from, S.turn.to, e);
+    if (p >= 1) S.turn = null;
+    busy = true;
+  }
   if (!S.pointers.size && (Math.abs(S.spin.x) > 0.05 || Math.abs(S.spin.y) > 0.05)) {
     rotateBy(S.spin.x * dt * 60, S.spin.y * dt * 60);
     const decay = Math.pow(0.04, dt);
@@ -765,25 +792,45 @@ function doRestart() {
   beginBoard(S.def, createBoard(S.def));
 }
 
-// Highlights an arrow that can leave right now, preferring one on a face
-// that is turned toward her.
+// Highlights an arrow that can leave right now. It prefers one that is
+// already on screen, near the middle. If none is in view (for example when
+// zoomed in on a big cube), it turns the cube to bring one into view.
 function doHint() {
   if (S.won) return;
   const free = freeArrows(S.board).filter((k) => !S.lifted.has(k));
   if (!free.length) return;
   pivot.updateMatrixWorld();
+  camera.updateMatrixWorld();
   const q = pivot.quaternion;
-  let best = free[0];
+  let best = -1;
   let bestScore = -Infinity;
+  let fallback = free[0];
+  let fallbackScore = -Infinity;
   for (const k of free) {
     const head = S.board.arrows[k].path.at(-1);
     const n = new THREE.Vector3(...DIRS[S.grid.face[head]]).applyQuaternion(q);
-    const p = new THREE.Vector3(...S.grid.center[head]).applyQuaternion(q);
-    const score = n.z * 10 + p.z;
+    const p = pivot.localToWorld(new THREE.Vector3(...S.grid.center[head]));
+    const loose = n.z * 10 + p.z;
+    if (loose > fallbackScore) {
+      fallbackScore = loose;
+      fallback = k;
+    }
+    if (n.z < 0.3) continue;
+    const ndc = p.clone().project(camera);
+    if (Math.abs(ndc.x) > 0.85 || Math.abs(ndc.y) > 0.75) continue;
+    const score = n.z - Math.hypot(ndc.x, ndc.y);
     if (score > bestScore) {
       bestScore = score;
       best = k;
     }
+  }
+  if (best < 0) {
+    best = fallback;
+    const head = S.board.arrows[best].path.at(-1);
+    const dir = new THREE.Vector3(...S.grid.center[head]).normalize().applyQuaternion(q);
+    const delta = new THREE.Quaternion().setFromUnitVectors(dir, new THREE.Vector3(0, 0, 1));
+    S.turn = { from: q.clone(), to: delta.multiply(q.clone()), t: 0, dur: 0.6 };
+    S.spin = { x: 0, y: 0 };
   }
   S.glow.set(best, { kind: 'hint', until: performance.now() + 2200 });
   repaintArrow(best);
@@ -951,7 +998,7 @@ function init() {
   startLevel(progress.level);
 
   // A small hook for automated testing in a desktop browser.
-  window.__cube = { S, progress, camera, pivot, renderer, onTap, startLevel, doHint, doRestart, freeArrows, exitRoute, kick };
+  window.__cube = { S, progress, camera, pivot, renderer, onTap, startLevel, doHint, doRestart, freeArrows, exitRoute, kick, fitCamera, pickArrow };
 }
 
 init();

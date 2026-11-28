@@ -24,7 +24,9 @@ This is the running list of what is left before Rahel's birthday on **December 4
 - [x] Water sort: the complete first version (November 28).
 - [x] Second game chosen: the 3D arrow cube (November 28).
 - [x] 3D arrow cube: first playable version, with yellow loop arrows (November 28).
-- [ ] 3D arrow cube: check on the iPhone that dragging, pinching and tapping feel right, and that big cubes (level 48 and up) stay smooth.
+- [x] 3D arrow cube: grow to 20×20 faces by level 200 (November 28).
+- [ ] 3D arrow cube: check on the iPhone that dragging, pinching and tapping feel right, and that big cubes (level 100 and up, and especially level 200) stay smooth.
+- [ ] **Talk about other cube shapes.** Geordie leans toward blocky shapes, where an arrow at an inside corner moves on to the next face until it reaches an edge it can fly off. See SPEC.md, "Other shapes".
 - [ ] Hidden birthday message, once its wording is decided.
 
 ## Before December 4
