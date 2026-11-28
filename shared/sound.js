@@ -113,6 +113,20 @@ export const sfx = {
   curtain: () => play(() => noise({ dur: 0.6, vol: 0.18, freq: 400, to: 2400, q: 0.7 })),
   reveal: () => play(() => tone({ freq: 1200, to: 1600, dur: 0.12, vol: 0.06, type: 'sine' })),
   undo: () => play(() => tone({ freq: 520, to: 390, dur: 0.09, vol: 0.1, type: 'triangle' })),
+  // Arrow cube: a block flies away. The pitch climbs as the cube empties.
+  whoosh(progress = 0) {
+    play(() => {
+      noise({ dur: 0.32, vol: 0.16, freq: 500, to: 3200, q: 0.9 });
+      const f = 420 + progress * 500;
+      tone({ freq: f, to: f * 1.9, dur: 0.16, vol: 0.09, type: 'triangle' });
+    });
+  },
+  // Arrow cube: a block knocks into another one.
+  knock: () =>
+    play(() => {
+      tone({ freq: 160, to: 110, dur: 0.12, vol: 0.22, type: 'sine' });
+      noise({ dur: 0.06, vol: 0.12, freq: 900, q: 2, at: 0.0 });
+    }),
   add: () =>
     play(() => {
       tone({ freq: 440, to: 660, dur: 0.15, vol: 0.12, type: 'triangle' });

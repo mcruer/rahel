@@ -8,7 +8,8 @@ This is the running list of what is left before Rahel's birthday on **December 4
 - [ ] **Create the Google Form for feedback notes.** `SPEC.md` (under Feedback button) has a four-step recipe. Paste the form's pre-filled link to Claude, and Claude will connect it. Until then, notes are saved on the phone and sent later.
 - [ ] **Decide on the hidden birthday message:** what it says and how it unlocks (one idea is reaching level 4, for December 4). The repo is public, so anyone who looks at the code can read it.
 - [ ] **Decide whether water sort needs coins or a shuffle.** The current default is no coins and no shuffle.
-- [ ] **Send a screenshot of Rahel's cube game**, so the arrow rules can be matched (blocks that fly out, or bendy arrows on the faces).
+- [x] Send screenshots of Rahel's cube game (done: bendy arrows on the faces).
+- [ ] **Decide on a limit for red arrows in the cube game**, and what happens when she reaches it. One idea is a "family photo" break instead of an ad. For now there is no limit, but the game already counts red arrows.
 
 ## Test on a real iPhone
 
@@ -22,16 +23,19 @@ This is the running list of what is left before Rahel's birthday on **December 4
 
 - [x] Water sort: the complete first version (November 28).
 - [x] Second game chosen: the 3D arrow cube (November 28).
-- [ ] 3D arrow cube: build it (in progress).
+- [x] 3D arrow cube: first playable version, with yellow loop arrows (November 28).
+- [ ] 3D arrow cube: check on the iPhone that dragging, pinching and tapping feel right, and that big cubes (level 48 and up) stay smooth.
 - [ ] Hidden birthday message, once its wording is decided.
 
 ## Before December 4
 
 - [ ] Bump the version in `sw.js` and `shared/version.js`, then run `node tests/check.mjs`.
+- [ ] Check that the cube's arrow colours are easy to tell apart, and consider a colour-blind option for them.
 - [ ] Install fresh on Rahel's phone (Safari → Share → Add to Home Screen), and play a few levels of each game.
 - [ ] After launch, avoid changing the water sort level generator, because that changes every level.
 
 ## Ideas (not decided)
 
-- A hint button that shows one good move.
+- A hint button for water sort that shows one good move.
+- "Ads" made of family photos, as a gentle break or as the price of extra red arrows in the cube game.
 - A level picker for replaying old levels.

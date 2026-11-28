@@ -127,6 +127,17 @@
         height: 20px;
         margin-left: 3px;
       }
+      .cube-art {
+        align-items: center;
+        padding: 0;
+      }
+      .cube-art svg {
+        width: 66px;
+        height: 66px;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        fill: none;
+      }
       .footer {
         margin-top: auto;
         padding-top: 24px;
@@ -159,13 +170,22 @@
           </div>
           <span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" /></svg></span>
         </a>
-        <div class="game-card soon">
-          <div class="game-art" aria-hidden="true" style="align-items: center; padding: 0; font-size: 34px">?</div>
-          <div>
-            <div class="game-name">Another game</div>
-            <div class="game-meta">Coming soon</div>
+        <a class="game-card" href="cube/index.html">
+          <div class="game-art cube-art" aria-hidden="true">
+            <svg viewBox="0 0 64 64">
+              <path d="M32 6 56 19v26L32 58 8 45V19Z" fill="#f7f2ea" stroke="none" />
+              <path d="M32 32 56 19M32 32 8 19M32 32v26" stroke="#d9cfbf" stroke-width="1.5" />
+              <path d="M14 26l8 4v8" stroke="#3b7cec" stroke-width="3" /><path d="M19 36l3 4 3-4" stroke="#3b7cec" stroke-width="3" />
+              <path d="M38 44l10-5v-8" stroke="#d63f8c" stroke-width="3" /><path d="M45 33l3-4 3 4" stroke="#d63f8c" stroke-width="3" />
+              <path d="M22 17l10-5 8 4" stroke="#f2b705" stroke-width="3" /><path d="M36 13l4 3-1 4" stroke="#f2b705" stroke-width="3" />
+            </svg>
           </div>
-        </div>
+          <div>
+            <div class="game-name">Arrow Cube</div>
+            <div class="game-meta" id="cube-level">Level 1</div>
+          </div>
+          <span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" /></svg></span>
+        </a>
       </div>
 
       <div class="footer" id="version"></div>
@@ -180,6 +200,9 @@
       const water = load('water', {});
       const level = Number.isInteger(water.level) && water.level > 0 ? water.level : 1;
       document.getElementById('water-level').textContent = `Level ${level}`;
+      const cube = load('cube', {});
+      const cubeLevel = Number.isInteger(cube.level) && cube.level > 0 ? cube.level : 1;
+      document.getElementById('cube-level').textContent = `Level ${cubeLevel}`;
       document.getElementById('version').textContent = `Version ${APP_VERSION}`;
       initFeedback({
         button: document.getElementById('feedback-btn'),

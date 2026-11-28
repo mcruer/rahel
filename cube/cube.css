@@ -1,0 +1,29 @@
+/* Styles for the arrow cube screen. */
+
+#cube-canvas,
+#fx {
+  position: fixed;
+  inset: 0;
+  display: block;
+}
+#cube-canvas {
+  touch-action: none;
+}
+#fx {
+  pointer-events: none;
+  z-index: 5;
+}
+.level-label small {
+  display: block;
+  margin-top: 1px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  letter-spacing: 0;
+}
+.intro-icon {
+  width: 64px;
+  height: 64px;
+  stroke: #f2b705;
+  stroke-width: 4;
+}

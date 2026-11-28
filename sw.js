@@ -2,7 +2,7 @@
 // works offline. When VERSION changes, the phone downloads the new files and
 // throws away the old copy. Bump VERSION (and APP_VERSION in
 // shared/version.js) on every release, or Rahel will keep the old version.
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 const CACHE = `rahel-${VERSION}`;
 
 // Every file the app needs. tests/check.mjs fails if a file is missing here.
@@ -16,6 +16,7 @@ const ASSETS = [
   'icons/icon-512.png',
   'icons/icon-maskable-512.png',
   'shared/base.css',
+  'shared/game-ui.css',
   'shared/feedback.js',
   'shared/feedback-config.js',
   'shared/haptics.js',
@@ -31,6 +32,13 @@ const ASSETS = [
   'water/game.js',
   'water/logic.js',
   'water/render.js',
+  'cube/',
+  'cube/index.html',
+  'cube/cube.css',
+  'cube/game.js',
+  'cube/logic.js',
+  'vendor/three/three.module.min.js',
+  'vendor/three/LICENSE.txt',
 ];
 
 self.addEventListener('install', (event) => {

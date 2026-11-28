@@ -32,7 +32,8 @@ sw.js               The service worker
 icons/
 shared/             Shared styles, the feedback button, storage helpers, and the seeded random number generator
 water/              The water sort game
-cube/ or match/     The second game (TBD)
+cube/               The arrow cube game
+vendor/three/       A copy of three.js (r170) for the cube
 ```
 
 ## Game 1: Water sort (required)
@@ -94,14 +95,22 @@ The solver must account for all of these mechanics when it checks that a level i
 
 ## Game 2: Stretch goal (decided: the 3D arrow cube)
 
-### Option A: 3D arrow cube
+### Option A: 3D arrow cube (being built)
 
-- A cube is covered in arrows on all of its faces. She rotates the cube by dragging.
-- When she taps an arrow, it slides off the cube along its path if nothing blocks it. If something blocks it, it bumps and returns.
-- The level is cleared when all the arrows are gone.
-- Levels are generated in reverse: arrows are placed in an order that is known to be removable, so every level is solvable.
-- This needs three.js (vendored) and reliable tap detection on a rotating cube. The 3D work is the main risk.
-- **TBD:** exactly how the arrows work in Rahel's game. Geordie is sending a screenshot. The two candidates are blocks that each fly out in their arrow's direction, or long bendy arrows drawn on the faces that slide along their own path.
+These rules were decided from Geordie's screenshots of Rahel's game (November 28, 2026).
+
+- The cube is solid. Each of its six faces is an N×N grid of cells, and the cube is covered in long, bendy arrows drawn along the cells. An arrow can bend around an edge onto the next face.
+- She turns the cube by dragging (with a little momentum after a flick) and zooms with a pinch. Bigger cubes start more zoomed in.
+- When she taps an arrow, it slides head first along its own path. A normal arrow leaves where its head's straight line meets the edge of its face, so it only needs that line to be clear.
+- **Yellow arrows** (from level 20) must travel all the way around the cube before they leave, so the whole ring of cells ahead of the head, over every edge, must be clear. A card explains them the first time.
+- If something is in the way, the arrow slides up to it, bumps, slides back, and **turns red** (and stays red). The arrow it hit flashes.
+- **Red arrows have no limit for now** (decided). The game counts them (`mistakes` in the saved board), so a limit can be added later. Geordie has ideas for this, such as family photos to look at instead of ads (**TBD**).
+- The level is cleared when every arrow is gone. A counter under the level number shows how many arrows are left.
+- Removing an arrow never blocks another, so she can never get stuck. That is why there is no undo.
+- Hint is free: it makes one arrow that can leave right now glow gold, choosing one on a face turned toward her. Restart asks for a second tap.
+- **Levels:** generated in reverse and seeded by the level number. The first arrow placed is the last to leave, and each new arrow only needs a clear line among the arrows already placed, so every level can be cleared. Yellow arrows are placed first. Faces grow from 3×3 at level 1 to 12×12 at level 100. Arrows get longer and bendier, and wrap around edges more often, as levels go up. `tests/check.mjs` checks 600 levels and the exact board of level 37 (the cube generator has its own `GEN_VERSION` in `cube/logic.js`).
+- **Look (our own):** a cream cube on the app's dusk background, with arrows in eight colours. Red is kept for mistakes and yellow for loop arrows.
+- **Code:** `cube/logic.js` holds the rules and generator. `cube/game.js` draws the cube with three.js (vendored in `vendor/three/`, version r170). Arrows at rest are painted on the face pictures, and a moving arrow is drawn as a 3D ribbon.
 
 ### Option B: Match-3
 
@@ -149,4 +158,5 @@ Rahel needs an easy way to tell us what she doesn't like.
 
 ## Status
 
+- **November 28, 2026 (later):** the arrow cube is playable (version 0.2.0), with yellow loop arrows, red arrows, hints, and saved progress.
 - **November 28, 2026:** the first complete version of water sort is built: generated and verified levels, all three special mechanics, pour animation, sounds, colour symbols, undo, restart, the spare bottle, the feedback panel (with placeholder form IDs), offline support, and icons. The second game has a "Coming soon" card on the home screen.

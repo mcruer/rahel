@@ -1,0 +1,164 @@
+/* Shared layout for game screens: top bar, bottom tool bar, toast, win card,
+   and the hidden developer tools. */
+
+.topbar,
+.bottombar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  padding-left: calc(14px + var(--safe-left));
+  padding-right: calc(14px + var(--safe-right));
+  pointer-events: none;
+}
+.topbar > *,
+.bottombar > * {
+  pointer-events: auto;
+}
+.topbar {
+  top: 0;
+  gap: 10px;
+  padding-top: calc(8px + var(--safe-top));
+}
+.level-label {
+  flex: 1;
+  font-size: 21px;
+  font-weight: 750;
+  letter-spacing: 0.2px;
+  text-align: center;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+}
+.topbar .spacer {
+  width: 44px;
+}
+
+.bottombar {
+  bottom: 0;
+  justify-content: center;
+  gap: 14px;
+  padding-bottom: calc(12px + var(--safe-bottom));
+}
+.tool-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 86px;
+  height: 64px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  transition: transform 0.12s ease, background 0.12s ease, opacity 0.2s ease;
+}
+.tool-btn svg {
+  width: 26px;
+  height: 26px;
+}
+.tool-btn:active {
+  transform: scale(0.92);
+  background: rgba(255, 255, 255, 0.2);
+}
+.tool-btn.used {
+  opacity: 0.4;
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(92px + var(--safe-bottom));
+  z-index: 20;
+  max-width: calc(100% - 40px);
+  padding: 11px 18px;
+  border-radius: 18px;
+  background: rgba(20, 16, 44, 0.88);
+  border: 1px solid var(--panel-edge);
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.35;
+  text-align: center;
+  opacity: 0;
+  transform: translate(-50%, 10px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  pointer-events: none;
+}
+.toast.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.win-title {
+  font-size: 30px;
+  font-weight: 800;
+  margin: 4px 0 6px;
+}
+.win-sub {
+  color: var(--ink-soft);
+  font-size: 17px;
+  margin-bottom: 22px;
+}
+.win-card {
+  background: linear-gradient(180deg, #3a3170, #2a2550);
+}
+.next-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.75;
+}
+
+#intro-art {
+  display: block;
+  margin: 0 auto 4px;
+}
+
+/* Hidden developer tools inside settings */
+.dev {
+  margin-top: 8px;
+  padding: 14px;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.22);
+}
+.dev h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  color: var(--ink-soft);
+}
+.dev textarea {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12px;
+}
+.dev-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.dev-row > * {
+  flex: 1;
+  min-height: 42px;
+  font-size: 15px;
+  padding: 0 12px;
+}
+.dev input {
+  border: 1px solid var(--panel-edge);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.dev-status {
+  margin: 8px 0 0;
+  color: var(--warn);
+  font-size: 13px;
+}
+.dev-row input {
+  min-width: 0;
+}

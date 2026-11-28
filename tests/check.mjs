@@ -6,6 +6,8 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { generateLevel, createGame, pour, undo, solve, isSolved, serialize, deserialize } from '../water/logic.js';
 import { APP_VERSION } from '../shared/version.js';
+import * as cube from '../cube/logic.js';
+import { hashString } from '../shared/rng.js';
 
 const root = new URL('..', import.meta.url).pathname;
 let failures = 0;
@@ -71,7 +73,29 @@ for (let level = 1; level <= LEVELS; level++) {
 }
 console.log(`Checked ${LEVELS} levels in ${((Date.now() - t0) / 1000).toFixed(1)}s.`);
 
-// 4. A few known boards, so accidental generator changes are noticed.
+// The exact board of cube level 37, as a fingerprint.
+const CUBE_FP_37 = 3631550232;
+// 4. Arrow cube levels can always be cleared, and saving round-trips.
+const CUBE_LEVELS = Math.min(LEVELS, 600);
+for (let level = 1; level <= CUBE_LEVELS; level++) {
+  const def = cube.generateLevel(level);
+  const board = cube.createBoard(def);
+  if (!cube.canClear(board)) fail(`cube level ${level} cannot be cleared`);
+  if (def.arrows.filter((a) => a.loop).length !== cube.planLevel(level).loops) fail(`cube level ${level} has the wrong number of yellow arrows`);
+  if (cube.serialize(cube.deserialize(cube.serialize(board))) !== cube.serialize(board)) fail(`cube level ${level}: save round trip failed`);
+  // Tapping a blocked arrow turns it red and changes nothing else.
+  const blocked = board.arrows.findIndex((_, k) => !cube.isFree(board, k));
+  if (blocked >= 0) {
+    const before = board.removed.join();
+    const r = cube.tap(board, blocked);
+    if (r.ok || !board.red[blocked] || board.removed.join() !== before) fail(`cube level ${level}: a blocked tap misbehaved`);
+  }
+}
+console.log(`Checked ${CUBE_LEVELS} cube levels.`);
+const cubeFingerprint = hashString(cube.serialize(cube.createBoard(cube.generateLevel(37))));
+if (cubeFingerprint !== CUBE_FP_37) fail(`cube level 37 changed (${cubeFingerprint}). If deliberate, bump the cube GEN_VERSION and update this test.`);
+
+// 5. A few known boards, so accidental generator changes are noticed.
 const fingerprints = {
   1: 'ccbb,bccb,,',
   37: 'ahfb,blhf,ihca,diab,lilf,hica,lcdf,dcbd,,',
