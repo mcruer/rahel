@@ -2,12 +2,12 @@
 
 This is a birthday present for Rahel (birthday: **December 4, 2026**). It is a small collection of ad-free puzzle games that she plays on her iPhone. The games are inspired by mobile games she already plays, but they are our own versions with our own art, names, and theme.
 
-Read this whole file before starting any work. Decisions marked **TBD** have not been made yet, so ask Geordie rather than guessing.
+Read this whole file before starting any work. Decisions marked **TBD** have not been made yet, so ask Geordie rather than guessing. The running list of open tasks is in `TODO.md`.
 
 ## Goals and priorities
 
 1. The water sort game must be finished, polished, and bug-free by December 4. Everything else is secondary to that.
-2. A second game is a stretch goal. It is either the 3D arrow cube or a match-3 game (**TBD**, see below).
+2. A second game is a stretch goal. **Decided:** it is the 3D arrow cube (Option A below). Match-3 is not being built.
 3. The whole thing should feel like a real app on her phone, not like a web page.
 4. There must be no ads, no coins, no purchases, and no nagging of any kind.
 
@@ -92,7 +92,7 @@ The solver must account for all of these mechanics when it checks that a level i
 - Include sound effects, with a mute toggle in settings. Use haptics where iOS Safari allows them.
 - Colours must be easy to tell apart, including for colour-blind players. Consider subtle patterns or symbols as an optional setting.
 
-## Game 2: Stretch goal (TBD which one)
+## Game 2: Stretch goal (decided: the 3D arrow cube)
 
 ### Option A: 3D arrow cube
 
@@ -101,6 +101,7 @@ The solver must account for all of these mechanics when it checks that a level i
 - The level is cleared when all the arrows are gone.
 - Levels are generated in reverse: arrows are placed in an order that is known to be removable, so every level is solvable.
 - This needs three.js (vendored) and reliable tap detection on a rotating cube. The 3D work is the main risk.
+- **TBD:** exactly how the arrows work in Rahel's game. Geordie is sending a screenshot. The two candidates are blocks that each fly out in their arrow's direction, or long bendy arrows drawn on the faces that slide along their own path.
 
 ### Option B: Match-3
 

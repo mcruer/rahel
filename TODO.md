@@ -1,0 +1,37 @@
+# To-do list
+
+This is the running list of what is left before Rahel's birthday on **December 4, 2026**. `SPEC.md` holds the decisions themselves. Claude Code sessions should tick items off here and add new ones as they come up.
+
+## Waiting on Geordie
+
+- [ ] **Choose the app's name.** "Rahel's Games" is a placeholder. `SPEC.md` (under Personalization) lists every place the name appears.
+- [ ] **Create the Google Form for feedback notes.** `SPEC.md` (under Feedback button) has a four-step recipe. Paste the form's pre-filled link to Claude, and Claude will connect it. Until then, notes are saved on the phone and sent later.
+- [ ] **Decide on the hidden birthday message:** what it says and how it unlocks (one idea is reaching level 4, for December 4). The repo is public, so anyone who looks at the code can read it.
+- [ ] **Decide whether water sort needs coins or a shuffle.** The current default is no coins and no shuffle.
+- [ ] **Send a screenshot of Rahel's cube game**, so the arrow rules can be matched (blocks that fly out, or bendy arrows on the faces).
+
+## Test on a real iPhone
+
+- [ ] Sound plays (with the ring/silent switch off).
+- [ ] Vibration works (it needs iOS 18 or newer).
+- [ ] The microphone in the feedback panel works when the app is opened from its home-screen icon. If it does not, the panel should say so and fall back to typing.
+- [ ] Nothing sits under the notch or the home bar, on both the home screen and the game.
+- [ ] An update reaches the installed app: after a new version is deployed, close the app fully, open it, and check the version number in Settings.
+
+## Building
+
+- [x] Water sort: the complete first version (November 28).
+- [x] Second game chosen: the 3D arrow cube (November 28).
+- [ ] 3D arrow cube: build it (in progress).
+- [ ] Hidden birthday message, once its wording is decided.
+
+## Before December 4
+
+- [ ] Bump the version in `sw.js` and `shared/version.js`, then run `node tests/check.mjs`.
+- [ ] Install fresh on Rahel's phone (Safari → Share → Add to Home Screen), and play a few levels of each game.
+- [ ] After launch, avoid changing the water sort level generator, because that changes every level.
+
+## Ideas (not decided)
+
+- A hint button that shows one good move.
+- A level picker for replaying old levels.
