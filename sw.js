@@ -1,0 +1,69 @@
+// The service worker keeps a copy of every file on the phone, so the app
+// works offline. When VERSION changes, the phone downloads the new files and
+// throws away the old copy. Bump VERSION (and APP_VERSION in
+// shared/version.js) on every release, or Rahel will keep the old version.
+const VERSION = '0.1.0';
+const CACHE = `rahel-${VERSION}`;
+
+// Every file the app needs. tests/check.mjs fails if a file is missing here.
+const ASSETS = [
+  './',
+  'index.html',
+  'manifest.webmanifest',
+  'icons/icon.svg',
+  'icons/apple-touch-icon.png',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  'icons/icon-maskable-512.png',
+  'shared/base.css',
+  'shared/feedback.js',
+  'shared/feedback-config.js',
+  'shared/haptics.js',
+  'shared/pwa.js',
+  'shared/rng.js',
+  'shared/settings.js',
+  'shared/sound.js',
+  'shared/storage.js',
+  'shared/version.js',
+  'water/',
+  'water/index.html',
+  'water/water.css',
+  'water/game.js',
+  'water/logic.js',
+  'water/render.js',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      // "reload" skips the browser's own HTTP cache, so we get fresh files.
+      .then((cache) => cache.addAll(ASSETS.map((url) => new Request(url, { cache: 'reload' }))))
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('rahel-') && k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  event.respondWith(
+    caches.open(CACHE).then((cache) =>
+      cache.match(req, { ignoreSearch: true }).then(
+        (hit) =>
+          hit ||
+          fetch(req).catch(() => (req.mode === 'navigate' ? cache.match('index.html') : Response.error())),
+      ),
+    ),
+  );
+});

@@ -1,0 +1,89 @@
+// Checks that can run without a browser. From the repo folder, run:
+//   node tests/check.mjs
+// It verifies that levels are deterministic and solvable, that the version
+// numbers agree, and that the service worker caches every file the app uses.
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { generateLevel, createGame, pour, undo, solve, isSolved, serialize, deserialize } from '../water/logic.js';
+import { APP_VERSION } from '../shared/version.js';
+
+const root = new URL('..', import.meta.url).pathname;
+let failures = 0;
+const fail = (msg) => {
+  failures++;
+  console.error('FAIL:', msg);
+};
+
+// 1. Versions agree.
+const sw = readFileSync(join(root, 'sw.js'), 'utf8');
+const swVersion = sw.match(/const VERSION = '([^']+)'/)[1];
+if (swVersion !== APP_VERSION) fail(`sw.js VERSION ${swVersion} differs from APP_VERSION ${APP_VERSION}`);
+
+// 2. Every served file is in the service worker's list.
+const assets = new Set([...sw.matchAll(/^\s+'([^']+)',$/gm)].map((m) => m[1]));
+const walk = (dir) =>
+  readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    if (name.startsWith('.') || name === 'tests') return [];
+    return statSync(p).isDirectory() ? walk(p) : [relative(root, p)];
+  });
+for (const file of walk(root)) {
+  if (/\.(md)$/.test(file) || file === 'sw.js') continue;
+  if (!assets.has(file)) fail(`${file} is not in the service worker's ASSETS list`);
+}
+for (const a of assets) {
+  if (a.endsWith('/')) continue;
+  try {
+    statSync(join(root, a));
+  } catch (e) {
+    fail(`ASSETS lists ${a}, which does not exist`);
+  }
+}
+
+// 3. Levels are deterministic, solvable, and the solution really works.
+const LEVELS = Number(process.argv[2]) || 1500;
+const t0 = Date.now();
+for (let level = 1; level <= LEVELS; level++) {
+  const a = generateLevel(level);
+  if (level % 50 === 0) {
+    const b = generateLevel(level);
+    if (JSON.stringify(a) !== JSON.stringify(b)) fail(`level ${level} is not deterministic`);
+  }
+  const g = createGame(a);
+  const result = solve(g, { nodeLimit: 200000 });
+  if (result.status !== 'solved') {
+    fail(`level ${level} could not be solved`);
+    continue;
+  }
+  for (const m of result.moves) {
+    if (!pour(g, m.src, m.dst)) {
+      fail(`level ${level}: solver move ${m.src}->${m.dst} was rejected by the rules`);
+      break;
+    }
+  }
+  if (!isSolved(g.bottles, g.cap)) fail(`level ${level}: playing the solution did not solve the board`);
+  // Undo all the way back gives the starting board.
+  while (undo(g));
+  if (JSON.stringify(g.bottles) !== JSON.stringify(a.bottles)) fail(`level ${level}: undo did not restore the start`);
+  // Saving and loading round-trips.
+  const back = deserialize(serialize(g, { includeHistory: true }));
+  if (JSON.stringify(back.bottles) !== JSON.stringify(g.bottles)) fail(`level ${level}: serialize round trip failed`);
+}
+console.log(`Checked ${LEVELS} levels in ${((Date.now() - t0) / 1000).toFixed(1)}s.`);
+
+// 4. A few known boards, so accidental generator changes are noticed.
+const fingerprints = {
+  1: 'ccbb,bccb,,',
+  37: 'ahfb,blhf,ihca,diab,lilf,hica,lcdf,dcbd,,',
+  500: 'ldel,ejif,ffci,cbke,ikak,ecdh,hbda,call,hbih,ajkd,jbfj,,',
+};
+for (const [level, expected] of Object.entries(fingerprints)) {
+  const got = generateLevel(Number(level)).bottles.join(',');
+  if (got !== expected) fail(`level ${level} changed to ${got}. If this was deliberate, bump GEN_VERSION and update this test.`);
+}
+
+if (failures) {
+  console.error(`${failures} problem(s) found.`);
+  process.exit(1);
+}
+console.log('All checks passed.');

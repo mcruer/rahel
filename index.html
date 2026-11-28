@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Rahel's Games" />
+    <meta name="theme-color" content="#1d1a3f" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="shared/base.css" />
+    <title>Rahel's Games</title>
+    <style>
+      .home {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        padding: calc(18px + var(--safe-top)) calc(20px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(20px + var(--safe-left));
+        overflow-y: auto;
+      }
+      .home-top {
+        display: flex;
+        justify-content: flex-end;
+      }
+      .title {
+        margin: 6vh 0 4px;
+        font-size: 40px;
+        font-weight: 800;
+        letter-spacing: -0.5px;
+        line-height: 1.05;
+        text-align: center;
+      }
+      .for {
+        margin: 0 0 5vh;
+        text-align: center;
+        color: var(--ink-soft);
+        font-size: 17px;
+      }
+      .for strong {
+        color: var(--accent);
+        font-weight: 700;
+      }
+      .games {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        width: 100%;
+        max-width: 420px;
+        margin: 0 auto;
+      }
+      .game-card {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        padding: 18px;
+        border-radius: 26px;
+        background: rgba(255, 255, 255, 0.09);
+        border: 1px solid var(--panel-edge);
+        text-decoration: none;
+        transition: transform 0.12s ease, background 0.12s ease;
+      }
+      .game-card:active {
+        transform: scale(0.97);
+        background: rgba(255, 255, 255, 0.15);
+      }
+      .game-card.soon {
+        opacity: 0.55;
+        pointer-events: none;
+      }
+      .game-art {
+        flex: none;
+        width: 84px;
+        height: 84px;
+        border-radius: 20px;
+        background: linear-gradient(160deg, #3d3480, #241f4d);
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        gap: 6px;
+        padding-bottom: 12px;
+      }
+      .mini-bottle {
+        width: 16px;
+        height: 54px;
+        border: 2px solid rgba(225, 235, 255, 0.7);
+        border-top: 0;
+        border-radius: 0 0 8px 8px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column-reverse;
+      }
+      .mini-bottle i {
+        display: block;
+        height: 11px;
+        flex: none;
+      }
+      .game-name {
+        font-size: 22px;
+        font-weight: 750;
+      }
+      .game-meta {
+        margin-top: 4px;
+        color: var(--ink-soft);
+        font-size: 15px;
+      }
+      .play {
+        margin-left: auto;
+        flex: none;
+        width: 44px;
+        height: 44px;
+        border-radius: 22px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: linear-gradient(180deg, #ffc98a, #ff9f5a);
+        color: var(--accent-ink);
+      }
+      .play svg {
+        fill: currentColor;
+        stroke: none;
+        width: 20px;
+        height: 20px;
+        margin-left: 3px;
+      }
+      .footer {
+        margin-top: auto;
+        padding-top: 24px;
+        text-align: center;
+        color: var(--ink-faint);
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="home">
+      <div class="home-top">
+        <button class="icon-btn" id="feedback-btn" aria-label="Send a note">
+          <svg viewBox="0 0 24 24"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-8l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5Z" /></svg>
+        </button>
+      </div>
+      <h1 class="title" id="app-name">Rahel's Games</h1>
+      <p class="for">Made with love for <strong>Rahel</strong></p>
+
+      <div class="games">
+        <a class="game-card" href="water/index.html">
+          <div class="game-art" aria-hidden="true">
+            <div class="mini-bottle"><i style="background: #e8414a"></i><i style="background: #3b7cec"></i><i style="background: #ffdc3f"></i><i style="background: #e8414a"></i></div>
+            <div class="mini-bottle"><i style="background: #3b7cec"></i><i style="background: #3b7cec"></i><i style="background: #86de5b"></i></div>
+            <div class="mini-bottle"><i style="background: #ffdc3f"></i><i style="background: #ffdc3f"></i></div>
+          </div>
+          <div>
+            <div class="game-name">Water Sort</div>
+            <div class="game-meta" id="water-level">Level 1</div>
+          </div>
+          <span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" /></svg></span>
+        </a>
+        <div class="game-card soon">
+          <div class="game-art" aria-hidden="true" style="align-items: center; padding: 0; font-size: 34px">?</div>
+          <div>
+            <div class="game-name">Another game</div>
+            <div class="game-meta">Coming soon</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer" id="version"></div>
+    </main>
+
+    <script type="module">
+      import { load } from './shared/storage.js';
+      import { APP_VERSION } from './shared/version.js';
+      import { initFeedback } from './shared/feedback.js';
+      import { registerSW } from './shared/pwa.js';
+
+      const water = load('water', {});
+      const level = Number.isInteger(water.level) && water.level > 0 ? water.level : 1;
+      document.getElementById('water-level').textContent = `Level ${level}`;
+      document.getElementById('version').textContent = `Version ${APP_VERSION}`;
+      initFeedback({
+        button: document.getElementById('feedback-btn'),
+        getContext: () => ({ game: 'home', level: '', state: '' }),
+      });
+      registerSW({ reloadImmediately: true });
+      document.addEventListener('gesturestart', (e) => e.preventDefault());
+    </script>
+  </body>
+</html>

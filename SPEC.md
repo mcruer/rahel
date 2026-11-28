@@ -13,9 +13,11 @@ Read this whole file before starting any work. Decisions marked **TBD** have not
 
 ## Platform and hosting
 
-- The project is a static web app (a PWA) hosted on **GitHub Pages** from the `main` branch of `mcruer/rahel`.
+- The project is a static web app (a PWA) hosted on **GitHub Pages** from the `main` branch of `mcruer/rahel`. The site address is `https://mcruer.github.io/rahel/`.
+- **Deploying (decided):** Claude Code sessions have standing permission to merge their working branch into `main` and push `main` after each meaningful change, so that Geordie can test on his phone right away. Pages must be switched on once in the repo settings (Settings → Pages → Deploy from a branch → `main`, folder `/ (root)`).
 - Rahel installs it by opening the link in Safari and choosing **Share → Add to Home Screen**. After that, it opens full-screen from its own icon.
 - The app must work offline after the first load. Use a service worker that caches all assets, and bump its cache version on every release so updates actually reach her phone.
+- **How releases work:** the version lives in two places, `VERSION` in `sw.js` and `APP_VERSION` in `shared/version.js`, and they must match. Every new file must also be added to the `ASSETS` list in `sw.js`. Run `node tests/check.mjs` before every release, because it checks both of these and also checks that thousands of levels are solvable. An installed app picks up a new version the next time it is opened; mid-level, it waits until the app goes to the background, and the board is saved, so nothing is lost.
 - The app needs a web app manifest, an `apple-touch-icon`, a full set of icons, `display: standalone`, and the iOS meta tags for a full-screen, notch-safe layout (`viewport-fit=cover` and safe-area insets).
 - Use **plain HTML, CSS, and JavaScript with no build step.** Do not use npm, bundlers, or frameworks. Every file that is committed is a file that gets served. If a library is truly needed (for example, three.js for the cube), vendor a copy into the repo rather than loading it from a CDN, so that offline play keeps working.
 - Target device: a recent iPhone running Safari. Test layouts at about 390×844 CSS pixels. Touch is the only input.
@@ -56,6 +58,8 @@ cube/ or match/     The second game (TBD)
 - **Restart level** is free.
 - **Add an empty bottle** is allowed once per level, for free.
 - No coins and no shuffle are needed unless Geordie decides otherwise (**TBD**).
+- Restart asks for a second tap within 2.5 seconds, so it cannot be triggered by accident. Restart also gives back the spare bottle.
+- Adding the spare bottle is not undone by Undo.
 
 ### Special mechanics (adapted from her current game)
 
@@ -66,6 +70,20 @@ These are loosely modelled on her game and should be our own take, not copies. T
 - **Hidden layers (optional):** Some lower layers show as "?" until they become the top layer.
 
 The solver must account for all of these mechanics when it checks that a level is solvable.
+
+### How it is built (decided in the first build session)
+
+- **Code:** `water/logic.js` holds the rules, the solver and the generator, with no screen code. `water/render.js` draws everything on a canvas. `water/game.js` handles taps, animation, sounds and menus.
+- **Difficulty curve:** level 1 has 2 colours, level 2 has 3, levels 4 to 5 have 4, and the count rises in steps to 12 colours at level 141. Every level has 2 empty bottles. From level 12, about one level in six is an easier "breather" level with one colour fewer.
+- **Mechanics schedule:** stone first appears at level 15, the curtain at level 30, and mystery layers at level 45. Each first appearance is a slightly easier level with an explanation card. After that, each mechanic shows up on roughly a quarter to a third of levels. Until level 70, a level has at most one mechanic.
+- **Stone (our take):** the stone shell is slightly see-through, so the colours trapped inside are faintly visible. A badge shows how many more finished colours it needs. A stone can cover a filled bottle or an extra empty bottle.
+- **Curtain (our take):** a velvet curtain covers 2 or 3 neighbouring bottles in the top-left, with a badge that counts down. Its contents are completely hidden until it lifts.
+- **Mystery layers:** on these levels, every layer except the top one of each bottle shows "?". A revealed layer stays revealed, even after Undo.
+- **Levels are frozen:** the generator is versioned (`GEN_VERSION` in `water/logic.js`), and `tests/check.mjs` checks the exact boards of levels 1, 37 and 500. Changing the generator after launch changes every level, so a feedback note about "level 37" would no longer match. Avoid this after December 4.
+- **Stuck hint:** when no useful pour is left, or the solver proves the board can no longer be finished, a gentle message suggests Undo or the spare bottle.
+- **Quick taps:** taps on a bottle that is still finishing a pour are queued, not dropped, so fast play feels responsive.
+- **Progress:** the current level and the board in progress (with its undo history) are saved after every move, so closing the app never loses progress.
+- **Haptics:** iOS Safari has no vibration API. The game uses the iOS 18 "switch" checkbox trick, which only works during a tap, so it buzzes when she selects and pours but not on the later celebration.
 
 ### Feel
 
@@ -96,16 +114,22 @@ The solver must account for all of these mechanics when it checks that a level i
 
 Rahel needs an easy way to tell us what she doesn't like.
 
-- A feedback control opens a small panel. Its placement is **TBD**: it is either always visible or kept inside a settings menu.
+- A feedback control opens a small panel. **Decided:** it is always visible, as a speech-bubble button in the top bar of the game and on the home screen.
 - **Voice input first:** a large microphone button uses Safari's speech recognition (`webkitSpeechRecognition`) to turn her speech into text, which she can review before sending. Whether this works in a home-screen web app on iOS is uncertain, so feature-detect it and handle errors.
 - **Fallback:** if speech recognition is unavailable or fails, show a plain text box instead. The iPhone keyboard's own dictation key still works there.
 - Every submission automatically includes the game, the level number, the current board state (serialized so it can be reloaded), the app version, and a timestamp.
 - **Where the notes go:** submissions are posted silently to a **Google Form**, and responses collect in a **Google Sheet** that Geordie owns. The form's ID and field entry IDs go in `shared/feedback-config.js`. Geordie still needs to create the form (**TBD**), so build with placeholder IDs until then.
+- While the IDs are placeholders, notes are saved on the phone. They are sent automatically once the real IDs are filled in and the app updates. Notes written while offline are also kept and sent later.
+- **How to set up the form (for Geordie):**
+  1. Create a Google Form with six "Paragraph" questions named Message, Game, Level, Board, Version and Time. Turn off "Collect email addresses" and any sign-in requirement.
+  2. In the Responses tab, choose "Link to Sheets" to create the Google Sheet.
+  3. Open the form's ⋮ menu, choose "Get pre-filled link", type a different word into each question (for example "m", "g", "l", "b", "v", "t"), and choose "Get link".
+  4. Paste that link to Claude. The link contains the form ID (the long code after `/d/e/`) and one `entry.123456789` number per question, which go into `shared/feedback-config.js`.
 - Add a hidden developer option to load a board from a pasted serialized state, so reported problems can be reproduced.
 
 ## Personalization
 
-- The app's name is **TBD**. Geordie will choose it.
+- The app's name is **TBD**. Geordie will choose it. Until then, the placeholder is "Rahel's Games". The name appears in `manifest.webmanifest` (`name` and `short_name`), in the `<title>` and `<h1>` of `index.html`, and in the `apple-mobile-web-app-title` tag of both `index.html` and `water/index.html`.
 - Her name appears on the title screen.
 - A hidden birthday message is **TBD**. One idea is to unlock it at level 4, for December 4. Keep in mind that the repo is public, so anything in the code can be read by anyone who looks.
 
@@ -121,3 +145,7 @@ Rahel needs an easy way to tell us what she doesn't like.
 - Geordie usually works from his iPhone. After each meaningful change, make sure it is deployed so he can test it on his phone, and tell him what to test.
 - Keep this spec up to date. When a TBD is decided, replace it with the decision.
 - Write commit messages that say what changed for the player, not just what changed in the code.
+
+## Status
+
+- **November 28, 2026:** the first complete version of water sort is built: generated and verified levels, all three special mechanics, pour animation, sounds, colour symbols, undo, restart, the spare bottle, the feedback panel (with placeholder form IDs), offline support, and icons. The second game has a "Coming soon" card on the home screen.

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Rahel's Games" />
+    <meta name="theme-color" content="#1d1a3f" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="manifest" href="../manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png" />
+    <link rel="icon" href="../icons/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../shared/base.css" />
+    <link rel="stylesheet" href="water.css" />
+    <title>Water Sort</title>
+  </head>
+  <body>
+    <div id="stage"><canvas id="board"></canvas></div>
+
+    <header class="topbar" id="topbar">
+      <a class="icon-btn" href="../index.html" aria-label="Home">
+        <svg viewBox="0 0 24 24"><path d="M4 11.5 12 4l8 7.5" /><path d="M6.5 10v9.5h11V10" /></svg>
+      </a>
+      <button class="icon-btn" id="feedback-btn" aria-label="Send a note">
+        <svg viewBox="0 0 24 24"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-8l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5Z" /></svg>
+      </button>
+      <div class="level-label" id="level-label">Level 1</div>
+      <span class="spacer"></span>
+      <button class="icon-btn" id="settings-btn" aria-label="Settings">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" /></svg>
+      </button>
+    </header>
+
+    <div class="toast" id="toast" role="status"></div>
+
+    <footer class="bottombar" id="bottombar">
+      <button class="tool-btn" id="undo-btn" aria-label="Undo">
+        <svg viewBox="0 0 24 24"><path d="M9 7 4.5 11.5 9 16" /><path d="M5 11.5h9.5a5 5 0 0 1 0 10H12" /></svg>
+        <span>Undo</span>
+      </button>
+      <button class="tool-btn" id="restart-btn" aria-label="Restart level">
+        <svg viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" /><path d="M4.5 4v4.5H9" /></svg>
+        <span>Restart</span>
+      </button>
+      <button class="tool-btn" id="add-btn" aria-label="Add a spare bottle">
+        <svg viewBox="0 0 24 24"><path d="M8 3.5h6M9 3.5v14a2.5 2.5 0 0 0 5 0v-14" /><path d="M18.5 8v6M15.5 11h6" /></svg>
+        <span>Spare bottle</span>
+      </button>
+    </footer>
+
+    <div class="overlay hidden" id="win">
+      <div class="card win-card">
+        <div class="win-title" id="win-title">Lovely!</div>
+        <div class="win-sub" id="win-sub">Level 1 complete</div>
+        <button class="primary-btn" id="next-btn">Next level</button>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="intro">
+      <div class="card">
+        <canvas id="intro-art" width="150" height="150"></canvas>
+        <h2 id="intro-title"></h2>
+        <p id="intro-text"></p>
+        <button class="primary-btn" id="intro-ok">Got it</button>
+      </div>
+    </div>
+
+    <div class="sheet-backdrop hidden" id="settings">
+      <div class="sheet" role="dialog" aria-labelledby="settings-title">
+        <h2 id="settings-title">Settings</h2>
+        <label class="toggle-row"><span>Sound</span><input type="checkbox" class="switch" id="set-sound" /></label>
+        <label class="toggle-row"><span>Vibration<small>Works on iPhones with iOS 18 or newer.</small></span><input type="checkbox" class="switch" id="set-haptics" /></label>
+        <label class="toggle-row"><span>Colour symbols<small>Adds a shape to each colour, so colours are easier to tell apart.</small></span><input type="checkbox" class="switch" id="set-symbols" /></label>
+        <div class="version" id="version">Version</div>
+        <div class="dev hidden" id="dev">
+          <h3>Developer tools</h3>
+          <textarea id="dev-input" rows="4" placeholder="Paste a board here"></textarea>
+          <div class="dev-row">
+            <button class="secondary-btn" id="dev-load">Load board</button>
+            <button class="secondary-btn" id="dev-copy">Copy board</button>
+          </div>
+          <div class="dev-row">
+            <input id="dev-level" type="number" inputmode="numeric" placeholder="Level" />
+            <button class="secondary-btn" id="dev-go">Go to level</button>
+          </div>
+          <p class="dev-status" id="dev-status"></p>
+        </div>
+        <div class="sheet-buttons"><button class="primary-btn" id="settings-done">Done</button></div>
+      </div>
+    </div>
+
+    <script type="module" src="game.js"></script>
+  </body>
+</html>
