@@ -108,7 +108,7 @@ These rules were decided from Geordie's screenshots of Rahel's game (November 28
 - The level is cleared when every arrow is gone. A counter under the level number shows how many arrows are left.
 - Removing an arrow never blocks another, so she can never get stuck. That is why there is no undo.
 - Hint is free: it makes one arrow that can leave right now glow gold, choosing one that is on screen near the middle. If none is in view, the cube turns to bring one to the centre. Restart asks for a second tap.
-- **Levels:** generated in reverse and seeded by the level number. The first arrow placed is the last to leave, and each new arrow only needs a clear line among the arrows already placed, so every level can be cleared. Yellow arrows are placed first. Faces grow from 3×3 at level 1 to 12×12 at level 100, then to 20×20 at level 200 (Rahel's game goes to about 20×20). A 20×20 level has roughly 300 arrows. Arrows get longer and bendier, and wrap around edges more often, as levels go up. `tests/check.mjs` checks 600 levels and the exact board of level 37 (the cube generator has its own `GEN_VERSION` in `cube/logic.js`).
+- **Levels:** generated in reverse and seeded by the level number. The first arrow placed is the last to leave, and each new arrow only needs a clear line among the arrows already placed, so every level can be cleared. Yellow arrows are placed first. After that, a second pass grows existing arrows at their tails into any gaps, which covers about 90% of the cube even at 20×20 (an arrow may only grow into a cell if it leaves before every arrow whose path crosses that cell, so levels stay solvable). Faces grow from 3×3 at level 1 to 12×12 at level 100, then to 20×20 at level 200 (Rahel's game goes to about 20×20). A 20×20 level has roughly 300 arrows. Arrows get longer and bendier, and wrap around edges more often, as levels go up. `tests/check.mjs` checks 600 levels and the exact board of level 37 (the cube generator has its own `GEN_VERSION` in `cube/logic.js`).
 - **Look (our own):** a cream cube on the app's dusk background, with arrows in eight colours. Red is kept for mistakes and yellow for loop arrows.
 - **Code:** `cube/logic.js` holds the rules and generator. `cube/game.js` draws the cube with three.js (vendored in `vendor/three/`, version r170). Arrows at rest are painted on the face pictures, and a moving arrow is drawn as a 3D ribbon.
 
@@ -165,6 +165,7 @@ Rahel needs an easy way to tell us what she doesn't like.
 
 ## Status
 
+- **November 28, 2026 (night):** cube levels are now densely covered in arrows, with no big empty patches (version 0.2.2). Every cube board changed (cube `GEN_VERSION` 3).
 - **November 28, 2026 (evening):** the arrow cube now grows to 20×20 faces by level 200 (version 0.2.1).
 - **November 28, 2026 (later):** the arrow cube is playable (version 0.2.0), with yellow loop arrows, red arrows, hints, and saved progress.
 - **November 28, 2026:** the first complete version of water sort is built: generated and verified levels, all three special mechanics, pour animation, sounds, colour symbols, undo, restart, the spare bottle, the feedback panel (with placeholder form IDs), offline support, and icons. The second game has a "Coming soon" card on the home screen.

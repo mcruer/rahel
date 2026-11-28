@@ -18,7 +18,7 @@
 import { makeRng } from '../shared/rng.js';
 
 // Bump only if you deliberately want every cube level to change.
-export const GEN_VERSION = 2;
+export const GEN_VERSION = 3;
 
 // Directions and face normals: 0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z.
 export const DIRS = [
@@ -300,6 +300,9 @@ export function generateLevel(level) {
   const grid = makeGrid(N);
   const rng = makeRng(`cube:${GEN_VERSION}:${level}`);
   const owner = new Int32Array(grid.count).fill(-1);
+  // For each cell, the latest-placed arrow whose path ahead crosses it.
+  // An arrow placed after that one leaves before it, so it may sit there.
+  const crossedBy = new Int32Array(grid.count).fill(-1);
   const arrows = [];
   let fails = 0;
   const failLimit = grid.count * 3;
@@ -327,6 +330,7 @@ export function generateLevel(level) {
       if (!path) continue;
       const k = arrows.length;
       arrows.push({ path, color: 0, loop });
+      for (const c of ray) crossedBy[c] = Math.max(crossedBy[c], k);
       if (loop) loopsLeft--;
       for (const c of path) owner[c] = k;
       placed = true;
@@ -337,6 +341,7 @@ export function generateLevel(level) {
       pool = empties();
     } else fails++;
   }
+  fillGaps(grid, arrows, owner, crossedBy, plan, rng);
   // Colour arrows so that touching arrows rarely share a colour.
   arrows.forEach((a, k) => {
     if (a.loop) return;
@@ -350,6 +355,39 @@ export function generateLevel(level) {
     a.color = choices.length ? rng.pick(choices) : rng.int(ARROW_COLORS.length);
   });
   return { level, N, arrows };
+}
+
+// Late in building, the middle of each face is hard to reach, because
+// every straight line out of it is already crossed by an earlier arrow's
+// path. This pass grows existing arrows at their tails into the gaps.
+// Growing a tail never changes the line a head needs, and an arrow may only
+// grow into a cell if it leaves before every arrow whose path crosses that
+// cell, so the board stays solvable.
+function fillGaps(grid, arrows, owner, crossedBy, plan, rng) {
+  const cap = plan.maxLen + Math.ceil(grid.N / 2);
+  for (let pass = 0; pass < 40; pass++) {
+    let grew = false;
+    const empty = [];
+    for (let c = 0; c < grid.count; c++) if (owner[c] < 0) empty.push(c);
+    for (const c of rng.shuffle(empty)) {
+      const options = [];
+      for (let d = 0; d < 6; d++) {
+        const n = grid.next[c * 6 + d];
+        if (n < 0) continue;
+        const k = owner[n];
+        if (k < 0 || k <= crossedBy[c]) continue;
+        const a = arrows[k];
+        if (a.path[0] !== n || a.path.length >= cap) continue;
+        options.push(k);
+      }
+      if (!options.length) continue;
+      const k = rng.pick(options);
+      arrows[k].path.unshift(c);
+      owner[c] = k;
+      grew = true;
+    }
+    if (!grew) break;
+  }
 }
 
 // Grows an arrow backwards from its head: the first step goes straight
