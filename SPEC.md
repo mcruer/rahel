@@ -183,6 +183,8 @@ Rahel needs an easy way to tell us what she doesn't like.
 
 ## Status
 
+- **Version 0.4.4:** the home-screen icon and browser favicon use illustrated glass tubes on a teal background, matching the Water Sort cover. The maskable icon has extra padding for different device icon shapes.
+
 - **Version 0.4.3:** Water Sort bottles now match the illustrated covers more closely, with rounder bases, open glass rims, brighter reflections, and curved liquid surfaces when upright.
 
 - **Version 0.4.2:** original illustrated covers for Water Sort and Arrow Cube, with related teal and plum game backgrounds, refreshed controls and clearer glass reflections. Both covers are compressed WebP files cached for offline play. The cube cover was illustrated from a screenshot of level 21 to reflect the dense paths, edge crossings, and single-headed arrows used in play.
