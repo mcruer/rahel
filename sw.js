@@ -2,7 +2,7 @@
 // works offline. When VERSION changes, the phone downloads the new files and
 // throws away the old copy. Bump VERSION (and APP_VERSION in
 // shared/version.js) on every release, or Rahel will keep the old version.
-const VERSION = '0.4.1';
+const VERSION = '0.4.2';
 const CACHE = `rahel-${VERSION}`;
 
 // Every file the app needs. tests/check.mjs fails if a file is missing here.
@@ -15,7 +15,10 @@ const ASSETS = [
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/icon-maskable-512.png',
+  'art/water-sort.webp',
+  'art/arrow-cube.webp',
   'shared/base.css',
+  'shared/home.css',
   'shared/game-ui.css',
   'shared/feedback.js',
   'shared/feedback-config.js',

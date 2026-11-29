@@ -223,6 +223,15 @@ export function drawBottle(ctx, dpr, geo, pose, bands, opts = {}) {
     topSurface = h;
   }
   if (topSurface !== null) {
+    // A reflection and edge shading give the clear glass some depth.
+    const liquidShade = ctx.createLinearGradient(minX, 0, maxX, 0);
+    liquidShade.addColorStop(0, 'rgba(7,24,31,0.28)');
+    liquidShade.addColorStop(0.23, 'rgba(255,255,255,0.12)');
+    liquidShade.addColorStop(0.55, 'rgba(255,255,255,0)');
+    liquidShade.addColorStop(1, 'rgba(7,24,31,0.24)');
+    ctx.fillStyle = liquidShade;
+    ctx.fillRect(minX - 2, topSurface, maxX - minX + 4, maxY - topSurface + 2);
+
     // A soft highlight along the top surface.
     ctx.fillStyle = 'rgba(255,255,255,0.22)';
     ctx.fillRect(minX - 2, topSurface, maxX - minX + 4, 2.2 * geo.s);
@@ -263,19 +272,19 @@ export function drawBottle(ctx, dpr, geo, pose, bands, opts = {}) {
   applyPose(ctx, dpr, pose);
   const g = geo.glass;
   if (opts.selected || opts.glow > 0) {
-    ctx.shadowColor = opts.glow > 0 ? `rgba(255,236,150,${0.9 * opts.glow})` : 'rgba(255,255,255,0.75)';
+    ctx.shadowColor = opts.glow > 0 ? `rgba(255,236,150,${0.9 * opts.glow})` : 'rgba(160,224,211,0.8)';
     ctx.shadowBlur = 14 * geo.s;
   }
   bottlePath(ctx, geo, g / 2, false);
   ctx.lineWidth = g;
   ctx.lineCap = 'round';
-  ctx.strokeStyle = opts.selected ? 'rgba(255,255,255,0.95)' : 'rgba(225,235,255,0.62)';
+  ctx.strokeStyle = opts.selected ? '#dcfff5' : 'rgba(219,240,239,0.68)';
   ctx.stroke();
   ctx.shadowBlur = 0;
   // Rim
   const rimW = geo.w + 2 * g + 5 * geo.s;
   roundRect(ctx, -rimW / 2, -geo.rimH * 0.6, rimW, geo.rimH, geo.rimH / 2);
-  ctx.fillStyle = opts.selected ? 'rgba(255,255,255,0.95)' : 'rgba(225,235,255,0.6)';
+  ctx.fillStyle = opts.selected ? '#dcfff5' : 'rgba(219,240,239,0.66)';
   ctx.fill();
   // Shine
   const grad = ctx.createLinearGradient(-geo.hw, 0, geo.hw, 0);
