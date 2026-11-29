@@ -1,13 +1,14 @@
-// Arrow cube: the game screen. Draws the cube with three.js, turns it when
-// Rahel drags, and handles taps, animations, sounds and menus.
+// Arrow cube: the game screen. Draws the cube (or shape) with three.js,
+// turns it when Rahel drags, and handles taps, animations, sounds and menus.
 //
-// Arrows at rest are painted onto the six face pictures (textures). When an
-// arrow moves, it is lifted off the picture and drawn as a 3D ribbon that
-// slides along its path, over edges if needed, and off into the air.
+// The surface is one small square per cell. Every arrow is a flat 3D ribbon
+// lying just above the surface. When an arrow moves, its ribbon is rebuilt
+// each frame as it slides along its path, over edges, and off into the air.
 
 import * as THREE from '../vendor/three/three.module.min.js';
 import {
-  makeGrid,
+  surfaceOf,
+  walkAhead,
   generateLevel,
   createBoard,
   tap as tapArrow,
@@ -15,12 +16,10 @@ import {
   freeArrows,
   remaining,
   pathAhead,
-  rayCells,
   stepDir,
   serialize,
   deserialize,
   DIRS,
-  FACE_AXES,
   ARROW_COLORS,
   LOOP_COLOR,
   PLAIN_COLOR,
@@ -41,12 +40,10 @@ const canvas = $('cube-canvas');
 const fxCanvas = $('fx');
 const fx = fxCanvas.getContext('2d');
 
-// Face picture size in pixels. Big cubes get sharper pictures (see buildCube).
-let TEX = 1024;
 const WIDTH = 0.3; // arrow thickness, in cells
 const HEAD_LEN = 0.44;
 const HEAD_HALF = 0.36;
-const LIFT = 0.04; // how far a moving arrow floats above the surface
+const LIFT = 0.03; // how far arrows float above the surface
 const FACE_COLOR = '#f7f2ea';
 const CHEERS = ['Lovely!', 'Brilliant!', 'All clear!', 'Well done, Rahel!', 'Splendid!', 'Wonderful!', 'Nicely done!'];
 
@@ -70,10 +67,10 @@ const S = {
   board: null,
   grid: null,
   loaded: false,
-  lifted: new Set(), // arrows drawn as moving ribbons instead of on the faces
+  lifted: new Set(), // arrows that are moving, so their resting ribbon is hidden
   glow: new Map(), // arrow -> { kind: 'hint' | 'hit', until }
   anims: [],
-  faceArrows: [], // for each face, the arrows that touch it
+  arrowMeshes: [], // for each arrow, the meshes drawing it at rest
   pointers: new Map(),
   gesture: null,
   pinch: null,
@@ -118,37 +115,50 @@ const sun = new THREE.DirectionalLight(0xffffff, 1.15);
 sun.position.set(2, 3.5, 5);
 scene.add(sun);
 
-const faceCanvases = [];
-const faceTextures = [];
-const faceMaterials = [];
-for (let f = 0; f < 6; f++) {
-  const c = document.createElement('canvas');
-  c.width = TEX;
-  c.height = TEX;
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  faceCanvases.push(c);
-  faceTextures.push(t);
-  faceMaterials.push(new THREE.MeshLambertMaterial({ map: t }));
+// The surface: cream, with a faint dot in the middle of every cell.
+const dotCanvas = document.createElement('canvas');
+dotCanvas.width = 64;
+dotCanvas.height = 64;
+{
+  const g = dotCanvas.getContext('2d');
+  g.fillStyle = FACE_COLOR;
+  g.fillRect(0, 0, 64, 64);
+  g.fillStyle = 'rgba(120,100,80,0.2)';
+  g.beginPath();
+  g.arc(32, 32, 4, 0, Math.PI * 2);
+  g.fill();
 }
-let cubeMesh = null;
+const dotTexture = new THREE.CanvasTexture(dotCanvas);
+dotTexture.colorSpace = THREE.SRGBColorSpace;
+dotTexture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+// The polygon offset nudges the surface back, so arrows never flicker into it.
+const surfaceMaterial = new THREE.MeshLambertMaterial({ map: dotTexture, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+const edgeMaterial = new THREE.LineBasicMaterial({ color: 0xc9bca8 });
+let surfaceMesh = null;
+let edgeLines = null;
+
+const materials = new Map();
+function materialFor(color, opacity = 1) {
+  const key = `${color}:${opacity}`;
+  if (!materials.has(key)) {
+    const m = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
+    if (opacity < 1) {
+      m.transparent = true;
+      m.opacity = opacity;
+      m.depthWrite = false;
+    }
+    materials.set(key, m);
+  }
+  return materials.get(key);
+}
 
 // ---------------------------------------------------------------------------
 // Geometry of arrows on the surface
 // ---------------------------------------------------------------------------
 
-function faceOf(p) {
-  const N = S.grid.N;
-  for (let f = 0; f < 6; f++) if (Math.abs(dot(p, DIRS[f]) - N / 2) < 1e-6) return f;
-  return -1;
-}
-function onFace(p, f) {
-  return Math.abs(dot(p, DIRS[f]) - S.grid.N / 2) < 1e-6;
-}
-
 // Turns a list of cells into points along the surface, adding a point on
-// the edge wherever two neighbouring cells are on different faces.
+// the edge wherever two neighbouring cells face different ways (an outside
+// edge or an inside corner).
 function cellsToPoints(cells, startPrev = -1) {
   const g = S.grid;
   const out = [];
@@ -172,15 +182,17 @@ function exitRoute(k) {
   const a = S.board.arrows[k];
   const head = a.path[a.path.length - 1];
   const body = cellsToPoints(a.path);
-  let ahead = pathAhead(g, head, a.dir, a.loop);
-  if (a.loop) ahead = [...ahead, head, ...rayCells(g, head, a.dir)];
+  // The straight line ahead, climbing inside corners, to the outside edge
+  // where it leaves, and the direction it is travelling there.
+  const walk = walkAhead(g, head, a.dir) || { cells: [], dir: a.dir };
+  let ahead = a.loop ? [...pathAhead(g, head, a.dir, true), head, ...walk.cells] : walk.cells;
   const pts = body.concat(cellsToPoints(ahead, head));
   const last = ahead.length ? ahead[ahead.length - 1] : head;
-  const n = DIRS[g.face[head]];
-  const edge = add(g.center[last], DIRS[a.dir], 0.5);
+  const n = DIRS[g.face[last]];
+  const edge = add(g.center[last], DIRS[walk.dir], 0.5);
   pts.push({ p: edge, n });
   const bodyLen = pathLength(body);
-  pts.push({ p: add(edge, DIRS[a.dir], bodyLen + 7), n });
+  pts.push({ p: add(edge, DIRS[walk.dir], bodyLen + 7), n });
   return { pts, bodyLen, cum: cumulative(pts) };
 }
 
@@ -220,11 +232,14 @@ function routeSlice(route, s0, s1) {
 }
 
 // Builds a flat ribbon with an arrow head, floating just above the surface.
-function ribbonGeometry(pts) {
+// "grow" widens the whole arrow (used for outlines and glows).
+function ribbonGeometry(pts, grow = 0, lift = LIFT) {
   const pos = [];
   const nor = [];
   const idx = [];
-  const P = pts.map((q) => add(q.p, q.n, LIFT));
+  const width = WIDTH + 2 * grow;
+  const P = pts.map((q) => add(q.p, q.n, lift));
+  if (grow > 0 && P.length > 1) P[0] = add(P[0], norm(sub(P[0], P[1])), grow);
   const segs = [];
   for (let i = 1; i < P.length; i++) segs.push(norm(sub(P[i], P[i - 1])));
   for (let i = 0; i < P.length; i++) {
@@ -234,7 +249,7 @@ function ribbonGeometry(pts) {
     const s1 = norm(cross(n, tPrev));
     const s2 = norm(cross(n, tNext));
     const m = norm(add(s1, s2));
-    const scale = (WIDTH / 2) / Math.max(0.35, dot(m, s1));
+    const scale = (width / 2) / Math.max(0.35, dot(m, s1));
     pos.push(...add(P[i], m, scale), ...add(P[i], m, -scale));
     nor.push(...n, ...n);
     if (i > 0) {
@@ -243,12 +258,13 @@ function ribbonGeometry(pts) {
     }
   }
   // Arrow head
-  const end = P[P.length - 1];
   const t = segs[segs.length - 1];
+  const end = add(P[P.length - 1], t, -grow);
   const n = pts[pts.length - 1].n;
   const side = norm(cross(n, t));
   const base = pos.length / 3;
-  pos.push(...add(end, side, HEAD_HALF), ...add(end, side, -HEAD_HALF), ...add(end, t, HEAD_LEN));
+  const half = HEAD_HALF + grow * 1.6;
+  pos.push(...add(end, side, half), ...add(end, side, -half), ...add(end, t, HEAD_LEN + grow * 2.2));
   nor.push(...n, ...n, ...n);
   idx.push(base, base + 1, base + 2);
   const geo = new THREE.BufferGeometry();
@@ -270,132 +286,96 @@ function arrowColor(k) {
 }
 
 // ---------------------------------------------------------------------------
-// Face pictures
+// Arrows at rest
 // ---------------------------------------------------------------------------
 
-function to2D(f, p) {
-  const N = S.grid.N;
-  const u = DIRS[FACE_AXES[f].u];
-  const v = DIRS[FACE_AXES[f].v];
-  const cell = TEX / N;
-  return [(dot(p, u) + N / 2) * cell, (N / 2 - dot(p, v)) * cell];
-}
-
-function paintFace(f) {
-  const g = faceCanvases[f].getContext('2d');
-  const N = S.grid.N;
-  const cell = TEX / N;
-  g.fillStyle = FACE_COLOR;
-  g.fillRect(0, 0, TEX, TEX);
-  // Soft dots where arrows could be, and a faint frame so edges read well.
-  g.fillStyle = 'rgba(120,100,80,0.13)';
-  for (let j = 0; j < N; j++)
-    for (let i = 0; i < N; i++) {
-      g.beginPath();
-      g.arc((i + 0.5) * cell, (j + 0.5) * cell, Math.max(2, cell * 0.06), 0, Math.PI * 2);
-      g.fill();
-    }
-  g.strokeStyle = 'rgba(120,100,80,0.25)';
-  g.lineWidth = 6;
-  g.strokeRect(0, 0, TEX, TEX);
-
-  const now = performance.now();
-  for (const k of S.faceArrows[f]) {
-    if (S.board.removed[k] || S.lifted.has(k)) continue;
-    const a = S.board.arrows[k];
-    const pts = cellsToPoints(a.path);
-    // Split into runs of points that lie on this face.
-    const runs = [];
-    let run = [];
-    for (const q of pts) {
-      if (onFace(q.p, f)) run.push(to2D(f, q.p));
-      else {
-        if (run.length > 1) runs.push(run);
-        run = [];
-      }
-    }
-    if (run.length > 1) runs.push(run);
-    const head = a.path[a.path.length - 1];
-    const headHere = S.grid.face[head] === f;
-    const glow = S.glow.get(k);
-    const color = arrowColor(k);
-    const drawShape = (width, style) => {
-      g.strokeStyle = style;
-      g.fillStyle = style;
-      g.lineWidth = width;
-      g.lineCap = 'round';
-      g.lineJoin = 'round';
-      for (const r of runs) {
-        g.beginPath();
-        r.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
-        g.stroke();
-      }
-      if (headHere) {
-        const [hx, hy] = to2D(f, S.grid.center[head]);
-        const d = DIRS[a.dir];
-        const u = DIRS[FACE_AXES[f].u];
-        const v = DIRS[FACE_AXES[f].v];
-        const tx = dot(d, u);
-        const ty = -dot(d, v);
-        const grow = (width - WIDTH * cell) / 2;
-        const half = HEAD_HALF * cell + grow;
-        const tip = HEAD_LEN * cell + grow;
-        g.beginPath();
-        g.moveTo(hx + tx * tip, hy + ty * tip);
-        g.lineTo(hx - ty * half - tx * grow, hy + tx * half - ty * grow);
-        g.lineTo(hx + ty * half - tx * grow, hy - tx * half - ty * grow);
-        g.closePath();
-        g.fill();
-        if (grow > 0) g.stroke();
-      }
-    };
-    if (glow && glow.until > now) {
-      drawShape(WIDTH * cell * 2.6, glow.kind === 'hint' ? 'rgba(255,196,0,0.55)' : 'rgba(255,45,75,0.35)');
-    }
-    if (a.loop && !S.board.red[k]) drawShape(WIDTH * cell + 8, '#a87a00');
-    drawShape(WIDTH * cell, color);
+function clearArrowMeshes(k) {
+  for (const m of S.arrowMeshes[k] || []) {
+    pivot.remove(m);
+    m.geometry.dispose();
   }
-  faceTextures[f].needsUpdate = true;
+  S.arrowMeshes[k] = [];
 }
 
-function facesOfArrow(k) {
-  const fs = new Set();
-  for (const c of S.board.arrows[k].path) fs.add(S.grid.face[c]);
-  return fs;
-}
-
+// Rebuilds the meshes that draw arrow k at rest: its glow (for a hint or a
+// bump), the darker outline of a yellow arrow, and the arrow itself.
 function repaintArrow(k) {
-  for (const f of facesOfArrow(k)) paintFace(f);
+  clearArrowMeshes(k);
+  if (S.board.removed[k] || S.lifted.has(k)) return;
+  const a = S.board.arrows[k];
+  const pts = cellsToPoints(a.path);
+  const add3 = (geo, mat, order) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.renderOrder = order;
+    pivot.add(m);
+    S.arrowMeshes[k].push(m);
+  };
+  const glow = S.glow.get(k);
+  if (glow && glow.until > performance.now()) {
+    const color = glow.kind === 'hint' ? '#ffc400' : RED;
+    add3(ribbonGeometry(pts, 0.24, LIFT * 0.5), materialFor(color, glow.kind === 'hint' ? 0.55 : 0.35), 1);
+  }
+  if (a.loop && !S.board.red[k]) add3(ribbonGeometry(pts, 0.045, LIFT * 0.8), materialFor('#a87a00'), 2);
+  add3(ribbonGeometry(pts), materialFor(arrowColor(k)), 3);
+}
+
+function repaintAll() {
+  S.board.arrows.forEach((_, k) => repaintArrow(k));
 }
 
 // ---------------------------------------------------------------------------
 // Building a level on screen
 // ---------------------------------------------------------------------------
 
-function buildCube() {
-  if (cubeMesh) {
-    pivot.remove(cubeMesh);
-    cubeMesh.geometry.dispose();
+// Builds the surface (one square per cell, so a tap on square i is a tap on
+// cell i), the fold lines along its edges, and every arrow.
+function buildShape() {
+  if (surfaceMesh) {
+    pivot.remove(surfaceMesh);
+    surfaceMesh.geometry.dispose();
+    pivot.remove(edgeLines);
+    edgeLines.geometry.dispose();
   }
-  const N = S.grid.N;
-  // 1536 pixels keeps 20×20 faces crisp without using too much memory.
-  const size = N <= 12 ? 1024 : 1536;
-  if (size !== TEX) {
-    TEX = size;
-    for (let f = 0; f < 6; f++) {
-      faceCanvases[f].width = TEX;
-      faceCanvases[f].height = TEX;
-      faceTextures[f].dispose();
-    }
+  S.arrowMeshes.forEach((_, k) => clearArrowMeshes(k));
+  S.arrowMeshes = [];
+  const g = S.grid;
+  const pos = new Float32Array(g.count * 12);
+  const nor = new Float32Array(g.count * 12);
+  const uv = new Float32Array(g.count * 8);
+  const idx = new Uint32Array(g.count * 6);
+  for (let c = 0; c < g.count; c++) {
+    const f = g.face[c];
+    const n = DIRS[f];
+    // Two directions along the face, ordered so the square faces outwards.
+    let u = DIRS[(f + 2) % 6 & ~1];
+    let v = cross(n, u);
+    const corners = [
+      [-0.5, -0.5],
+      [0.5, -0.5],
+      [0.5, 0.5],
+      [-0.5, 0.5],
+    ];
+    corners.forEach(([a, b], i) => {
+      const p = add(add(g.center[c], u, a), v, b);
+      pos.set(p, c * 12 + i * 3);
+      nor.set(n, c * 12 + i * 3);
+      uv.set([a + 0.5, b + 0.5], c * 8 + i * 2);
+    });
+    idx.set([c * 4, c * 4 + 1, c * 4 + 2, c * 4, c * 4 + 2, c * 4 + 3], c * 6);
   }
-  cubeMesh = new THREE.Mesh(new THREE.BoxGeometry(N, N, N), faceMaterials);
-  pivot.add(cubeMesh);
-  S.radius = (N * Math.sqrt(3)) / 2;
-  S.faceArrows = [[], [], [], [], [], []];
-  S.board.arrows.forEach((_, k) => {
-    for (const f of facesOfArrow(k)) S.faceArrows[f].push(k);
-  });
-  for (let f = 0; f < 6; f++) paintFace(f);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  surfaceMesh = new THREE.Mesh(geo, surfaceMaterial);
+  pivot.add(surfaceMesh);
+  edgeLines = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), edgeMaterial);
+  pivot.add(edgeLines);
+  // Shapes never fill their bounding sphere the way a cube's corners do,
+  // so they can be framed a little more tightly.
+  S.radius = (Math.hypot(...g.size) / 2) * (g.voxels.length > 1 ? 0.85 : 1);
+  repaintAll();
 }
 
 function fitCamera() {
@@ -457,7 +437,7 @@ function beginBoard(def, board) {
   S.anims = [];
   S.def = def;
   S.board = board;
-  S.grid = makeGrid(board.N);
+  S.grid = surfaceOf(board);
   S.lifted.clear();
   S.glow.clear();
   S.won = false;
@@ -470,7 +450,7 @@ function beginBoard(def, board) {
   S.particles.clear();
   hide($('win'));
   hideToast();
-  buildCube();
+  buildShape();
   pivot.quaternion.setFromEuler(new THREE.Euler(0.52, -0.72, 0, 'XYZ'));
   fitCamera();
   updateLabels();
@@ -487,16 +467,40 @@ function updateLabels() {
   $('arrows-left').textContent = left === 1 ? '1 arrow left' : `${left} arrows left`;
 }
 
+// One-time explanation cards for new things.
+const INTROS = {
+  shape: {
+    title: 'A new shape!',
+    text: 'When an arrow reaches an inside corner, it climbs onto the next face and keeps going until it reaches an outside edge, where it flies off.',
+    icon: '<path d="M8 40V24h16V8h16" /><path d="M14 34h10V20" /><path d="M20 24l4-4 4 4" />',
+  },
+  loop: {
+    title: 'Yellow arrows',
+    text: 'A yellow arrow travels all the way around the cube before it leaves. Its whole path around the cube must be clear, so save these for last.',
+    icon: '<path d="M10 30a14 14 0 1 1 6 8" /><path d="M16 30v8h-8" />',
+  },
+};
+let introShowing = null;
+
 function maybeShowIntro() {
-  if (S.loaded || progress.seen.loop) return;
-  if (!S.board.arrows.some((a) => a.loop)) return;
+  if (S.loaded) return;
+  let kind = null;
+  if (S.board.voxels && !progress.seen.shape) kind = 'shape';
+  else if (S.board.arrows.some((a) => a.loop) && !progress.seen.loop) kind = 'loop';
+  if (!kind) return;
+  introShowing = kind;
+  $('intro-title').textContent = INTROS[kind].title;
+  $('intro-text').textContent = INTROS[kind].text;
+  $('intro-icon').innerHTML = INTROS[kind].icon;
   show($('intro'));
 }
 
 function closeIntro() {
-  progress.seen.loop = true;
+  if (introShowing) progress.seen[introShowing] = true;
+  introShowing = null;
   save('cube', progress);
   hide($('intro'));
+  maybeShowIntro();
 }
 
 // ---------------------------------------------------------------------------
@@ -578,33 +582,36 @@ function onPointerUp(e) {
 
 const raycaster = new THREE.Raycaster();
 
-// Finds the arrow under a tap: the cell that was hit, or failing that the
-// nearest arrow cell around it on the same face.
+// Finds the arrow under a tap: the arrow on the cell that was hit, or
+// failing that the nearest arrow cell around it.
 function pickArrow(x, y) {
   const rect = canvas.getBoundingClientRect();
   const ndc = new THREE.Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
-  const hit = raycaster.intersectObject(cubeMesh, false)[0];
-  if (!hit || !hit.uv || !hit.face) return -1;
-  const f = hit.face.materialIndex;
-  const N = S.grid.N;
-  const ux = hit.uv.x * N;
-  const vy = hit.uv.y * N;
+  const hit = raycaster.intersectObject(surfaceMesh, false)[0];
+  if (!hit) return -1;
+  const g = S.grid;
+  const p = pivot.worldToLocal(hit.point.clone()).toArray();
+  const start = Math.floor(hit.faceIndex / 2);
+  // The hit cell, its neighbours, and their neighbours.
+  const near = new Set([start]);
+  for (let round = 0; round < 2; round++)
+    for (const c of [...near])
+      for (let d = 0; d < 6; d++) {
+        const n = g.next[c * 6 + d];
+        if (n >= 0) near.add(n);
+      }
   let best = -1;
   let bestD = 0.85;
-  for (let dj = -1; dj <= 1; dj++)
-    for (let di = -1; di <= 1; di++) {
-      const i = Math.floor(ux) + di;
-      const j = Math.floor(vy) + dj;
-      if (i < 0 || j < 0 || i >= N || j >= N) continue;
-      const k = S.board.owner[S.grid.id(f, i, j)];
-      if (k < 0) continue;
-      const d = Math.hypot(ux - (i + 0.5), vy - (j + 0.5));
-      if (d < bestD) {
-        bestD = d;
-        best = k;
-      }
+  for (const c of near) {
+    const k = S.board.owner[c];
+    if (k < 0) continue;
+    const d = len(sub(p, g.center[c]));
+    if (d < bestD) {
+      bestD = d;
+      best = k;
     }
+  }
   return best;
 }
 
@@ -916,7 +923,12 @@ function onVersionTap() {
 function devLoadBoard() {
   try {
     const board = deserialize($('dev-input').value);
-    const def = { level: board.level, N: board.N, arrows: board.arrows.map((a) => ({ path: [...a.path], color: a.color, loop: a.loop })) };
+    const def = {
+      level: board.level,
+      N: board.N,
+      ...(board.voxels ? { shape: board.shape, voxels: board.voxels, k: board.k } : {}),
+      arrows: board.arrows.map((a) => ({ path: [...a.path], color: a.color, loop: a.loop })),
+    };
     S.loaded = true;
     hide($('settings'));
     beginBoard(def, board);
@@ -990,7 +1002,7 @@ function init() {
   });
   $('set-colors').addEventListener('change', (e) => {
     setSetting('cubeColors', e.target.checked);
-    for (let f = 0; f < 6; f++) paintFace(f);
+    repaintAll();
     kick();
   });
   $('version').addEventListener('click', onVersionTap);

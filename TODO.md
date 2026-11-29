@@ -26,7 +26,8 @@ This is the running list of what is left before Rahel's birthday on **December 4
 - [x] 3D arrow cube: first playable version, with yellow loop arrows (November 28).
 - [x] 3D arrow cube: grow to 20×20 faces by level 200 (November 28).
 - [ ] 3D arrow cube: check on the iPhone that dragging, pinching and tapping feel right, and that big cubes (level 100 and up, and especially level 200) stay smooth.
-- [ ] **Talk about other cube shapes.** Geordie leans toward blocky shapes, where an arrow at an inside corner moves on to the next face until it reaches an edge it can fly off. See SPEC.md, "Other shapes".
+- [x] Blocky shapes: every 5th cube level is a plus sign or stairs, with the inside-corner rule (November 29).
+- [ ] Try the shape levels on the iPhone (use "Go to level" for levels 5, 10, 15 and 105), and decide whether to add more shapes.
 - [ ] Hidden birthday message, once its wording is decided.
 
 ## Before December 4

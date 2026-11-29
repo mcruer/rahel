@@ -8,9 +8,14 @@
 // of the face, but only if no other arrow lies on that line. Otherwise it
 // bumps into the first arrow in the way, slides back, and turns red.
 //
-// Yellow "loop" arrows (from level 20) must travel all the way around the
-// cube before they leave, so the whole ring of cells their head points
-// along, over every edge and back again, must be clear.
+// Yellow "loop" arrows (from level 21, on cubes only) must travel all the
+// way around the cube before they leave, so the whole ring of cells their
+// head points along, over every edge and back again, must be clear.
+//
+// Every fifth level is a shape built from blocks (a plus sign or stairs)
+// instead of a cube. When an arrow's line reaches an inside corner, it
+// climbs onto the next face and keeps going until it reaches an outside
+// edge it can fly off.
 //
 // Removing an arrow never blocks another one, so the player can never get
 // stuck: any arrow that is free now stays free.
@@ -46,64 +51,111 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 
 // ---------------------------------------------------------------------------
-// The grid on the cube's surface
+// The grid on the surface
+//
+// A shape is a set of unit blocks ("voxels") joined face to face. A plain
+// cube is a single block. Each block face that is not covered by another
+// block is split into k×k cells. Stepping from a cell in a direction does
+// one of three things:
+//   flat     the surface carries on, so the step stays in the same plane;
+//   inside   an inside corner: the surface turns up into a wall, and the
+//            step climbs onto the wall;
+//   outside  an outside edge: the surface turns away, over the edge.
+// A head's straight line ends (and the arrow flies off) at an outside edge.
 // ---------------------------------------------------------------------------
 
-const gridCache = new Map();
+export const FLAT = 0;
+export const INSIDE = 1;
+export const OUTSIDE = 2;
 
-// Returns the surface grid for an N×N×N cube: every cell's face, column,
-// row and 3D centre, and each cell's neighbour in every direction.
+const gridCache = new Map();
+const keyOf = (f, p) => `${f}:${Math.round(p[0] * 2)},${Math.round(p[1] * 2)},${Math.round(p[2] * 2)}`;
+
+// Returns the surface grid for a plain N×N×N cube.
 export function makeGrid(N) {
-  if (gridCache.has(N)) return gridCache.get(N);
-  const count = 6 * N * N;
-  const face = new Int8Array(count);
-  const col = new Int16Array(count);
-  const row = new Int16Array(count);
-  const center = new Array(count);
-  const half = (N - 1) / 2;
-  const id = (f, i, j) => f * N * N + j * N + i;
+  return makeSurface([[0, 0, 0]], N);
+}
+
+// Returns the surface grid for a shape made of blocks, with k×k cells per
+// block face: every cell's face direction and 3D centre (with the shape
+// centred on the origin), and each cell's neighbour in every direction.
+export function makeSurface(voxels, k) {
+  const cacheKey = `${k}|${voxels.map((v) => v.join(',')).join(';')}`;
+  if (gridCache.has(cacheKey)) return gridCache.get(cacheKey);
+  const solid = new Set(voxels.map((v) => v.join(',')));
+  const min = [0, 1, 2].map((a) => Math.min(...voxels.map((v) => v[a])));
+  const max = [0, 1, 2].map((a) => Math.max(...voxels.map((v) => v[a])) + 1);
+  const shift = [0, 1, 2].map((a) => ((min[a] + max[a]) / 2) * k);
+  const size = [0, 1, 2].map((a) => (max[a] - min[a]) * k);
+  const face = [];
+  const center = [];
+  const lookup = new Map();
+  const half = (k - 1) / 2;
+  // Cells are numbered face direction first, then block, then row and
+  // column, so a single cube keeps the same numbering it always had.
   for (let f = 0; f < 6; f++) {
     const n = DIRS[f];
     const u = DIRS[FACE_AXES[f].u];
     const v = DIRS[FACE_AXES[f].v];
-    for (let j = 0; j < N; j++)
-      for (let i = 0; i < N; i++) {
-        const c = id(f, i, j);
-        face[c] = f;
-        col[c] = i;
-        row[c] = j;
-        center[c] = add(add(add([0, 0, 0], n, N / 2), u, i - half), v, j - half);
-      }
+    for (const vox of voxels) {
+      if (solid.has(add(vox, n).join(','))) continue;
+      const mid = add(vox.map((x, a) => (x + 0.5) * k - shift[a]), n, k / 2);
+      for (let j = 0; j < k; j++)
+        for (let i = 0; i < k; i++) {
+          const p = add(add(mid, u, i - half), v, j - half);
+          lookup.set(keyOf(f, p), center.length);
+          face.push(f);
+          center.push(p);
+        }
+    }
   }
-  const cellAt = (f, p) => {
-    const u = DIRS[FACE_AXES[f].u];
-    const v = DIRS[FACE_AXES[f].v];
-    return id(f, Math.round(dot(p, u) + half), Math.round(dot(p, v) + half));
+  const count = center.length;
+  const find = (f, p) => {
+    const c = lookup.get(keyOf(f, p));
+    return c === undefined ? -1 : c;
   };
-  // next[c * 6 + d] = the cell reached by stepping from c in direction d,
-  // and nextDir the direction of travel on arrival (it changes at an edge).
+  // next[c * 6 + d]: the cell reached by stepping from c in direction d.
+  // nextDir: the direction of travel on arrival (it changes at an edge).
+  // nextType: FLAT, INSIDE or OUTSIDE.
   const next = new Int32Array(count * 6).fill(-1);
   const nextDir = new Int8Array(count * 6).fill(-1);
+  const nextType = new Int8Array(count * 6).fill(-1);
   for (let c = 0; c < count; c++) {
     const f = face[c];
+    const n = DIRS[f];
     for (let d = 0; d < 6; d++) {
       if (d === f || d === opposite(f)) continue;
-      const p = add(center[c], DIRS[d]);
-      if (Math.abs(dot(p, DIRS[d])) <= half + 1e-6) {
-        next[c * 6 + d] = cellAt(f, p);
+      const t = DIRS[d];
+      let m = find(opposite(d), add(add(center[c], t, 0.5), n, 0.5));
+      if (m >= 0) {
+        next[c * 6 + d] = m;
+        nextDir[c * 6 + d] = f;
+        nextType[c * 6 + d] = INSIDE;
+        continue;
+      }
+      m = find(f, add(center[c], t));
+      if (m >= 0) {
+        next[c * 6 + d] = m;
         nextDir[c * 6 + d] = d;
-      } else {
-        // Over the edge: continue onto the neighbouring face, heading
-        // "down" that face, away from the edge.
-        const q = add(add(center[c], DIRS[d], 0.5), DIRS[f], -0.5);
-        next[c * 6 + d] = cellAt(d, q);
+        nextType[c * 6 + d] = FLAT;
+        continue;
+      }
+      m = find(d, add(add(center[c], t, 0.5), n, -0.5));
+      if (m >= 0) {
+        next[c * 6 + d] = m;
         nextDir[c * 6 + d] = opposite(f);
+        nextType[c * 6 + d] = OUTSIDE;
       }
     }
   }
-  const grid = { N, count, face, col, row, center, next, nextDir, id };
-  gridCache.set(N, grid);
+  const grid = { N: k, k, voxels, count, face, center, next, nextDir, nextType, find, shift, size };
+  gridCache.set(cacheKey, grid);
   return grid;
+}
+
+// The surface grid a level or board is played on.
+export function surfaceOf(def) {
+  return def.voxels ? makeSurface(def.voxels, def.k) : makeGrid(def.N);
 }
 
 // The direction to step from cell a to reach its neighbour b.
@@ -121,12 +173,12 @@ export function headDir(grid, path) {
 }
 
 // The whole ring of cells straight ahead of a head, around the cube and
-// back to the cell just behind it.
+// back to the cell just behind it. (Loop arrows only appear on cubes.)
 export function ringCells(grid, head, d) {
   const out = [];
   let c = head;
   let dir = d;
-  for (let guard = 0; guard < grid.N * 4 + 2; guard++) {
+  for (let guard = 0; guard < grid.count; guard++) {
     const n = grid.next[c * 6 + dir];
     const nd = grid.nextDir[c * 6 + dir];
     if (n < 0 || n === head) break;
@@ -137,23 +189,35 @@ export function ringCells(grid, head, d) {
   return out;
 }
 
-// The cells an arrow's head must cross to leave: up to the edge of its face
-// for a normal arrow, or the whole ring around the cube for a loop arrow.
-export function pathAhead(grid, head, d, loop) {
-  return loop ? ringCells(grid, head, d) : rayCells(grid, head, d);
+// Follows a head's straight line, climbing inside corners, until it reaches
+// an outside edge. Returns { cells, dir } (the cells crossed, and the
+// direction of travel at the last one), or null if the line never reaches
+// an outside edge (only possible on shapes with tunnels, which we avoid).
+export function walkAhead(grid, head, d) {
+  const cells = [];
+  let c = head;
+  let dir = d;
+  for (let guard = 0; guard <= grid.count; guard++) {
+    const i = c * 6 + dir;
+    if (grid.next[i] < 0 || grid.nextType[i] === OUTSIDE) return { cells, dir };
+    c = grid.next[i];
+    dir = grid.nextDir[i];
+    cells.push(c);
+  }
+  return null;
 }
 
-// The cells straight ahead of an arrow's head, up to the edge of its face.
+// The cells straight ahead of an arrow's head, up to the outside edge where
+// it flies off.
 export function rayCells(grid, head, d) {
-  const out = [];
-  let c = head;
-  for (;;) {
-    const n = grid.next[c * 6 + d];
-    if (n < 0 || grid.face[n] !== grid.face[head]) break;
-    out.push(n);
-    c = n;
-  }
-  return out;
+  const w = walkAhead(grid, head, d);
+  return w ? w.cells : null;
+}
+
+// The cells an arrow's head must cross to leave: up to an outside edge for
+// a normal arrow, or the whole ring around the cube for a loop arrow.
+export function pathAhead(grid, head, d, loop) {
+  return loop ? ringCells(grid, head, d) : rayCells(grid, head, d);
 }
 
 // ---------------------------------------------------------------------------
@@ -164,10 +228,13 @@ export function rayCells(grid, head, d) {
 // removed: [bool], red: [bool] (arrows that bumped), mistakes (count),
 // owner: Int32Array (cell → arrow index or -1) }.
 export function createBoard(def) {
-  const grid = makeGrid(def.N);
+  const grid = surfaceOf(def);
   const board = {
     level: def.level,
     N: def.N,
+    shape: def.shape || 'cube',
+    voxels: def.voxels,
+    k: def.k,
     arrows: def.arrows.map((a) => ({ path: [...a.path], color: a.color, loop: !!a.loop, dir: headDir(grid, a.path) })),
     removed: def.arrows.map(() => false),
     red: def.arrows.map(() => false),
@@ -182,9 +249,9 @@ export function createBoard(def) {
 // What lies ahead of arrow k: { blocker (arrow index or -1), distance in
 // cells to it, ray (the cells ahead, up to the face edge) }.
 export function lookAhead(board, k) {
-  const grid = makeGrid(board.N);
+  const grid = surfaceOf(board);
   const a = board.arrows[k];
-  const ray = pathAhead(grid, a.path[a.path.length - 1], a.dir, a.loop);
+  const ray = pathAhead(grid, a.path[a.path.length - 1], a.dir, a.loop) || [];
   for (let s = 0; s < ray.length; s++) {
     const o = board.owner[ray[s]];
     // A loop arrow's ring passes back over its own body, which moves along
@@ -271,19 +338,60 @@ export const ARROW_COLORS = ['#2d2f6b', '#3b7cec', '#1d9a57', '#8c4fe2', '#f08a2
 export const PLAIN_COLOR = '#1f1d2b';
 export const LOOP_COLOR = '#f2b705';
 export const RED = '#ff2d4b';
-export const LOOP_INTRO = 20;
+export const LOOP_INTRO = 21;
+
+// The shapes used on every fifth level, as lists of blocks.
+export const SHAPES = {
+  // A centre block with an arm on each of its six sides.
+  plus: () => [
+    [0, 0, 0],
+    [1, 0, 0],
+    [-1, 0, 0],
+    [0, 1, 0],
+    [0, -1, 0],
+    [0, 0, 1],
+    [0, 0, -1],
+  ],
+  // A staircase two blocks deep.
+  stairs: (steps) => {
+    const v = [];
+    for (let x = 0; x < steps; x++) for (let y = 0; y <= x; y++) for (let z = 0; z < 2; z++) v.push([x, y, z]);
+    return v;
+  },
+};
+
+export function shapeFor(level) {
+  if (level < 5 || level % 5 !== 0) return 'cube';
+  return level % 10 === 5 ? 'plus' : 'stairs';
+}
+
+function exposedFaces(voxels) {
+  const solid = new Set(voxels.map((v) => v.join(',')));
+  let n = 0;
+  for (const v of voxels) for (const d of DIRS) if (!solid.has(add(v, d).join(','))) n++;
+  return n;
+}
 
 export function planLevel(level) {
   let N = 3;
   for (const [from, n] of SIZE_STEPS) if (level >= from) N = n;
-  return {
+  const plan = {
     level,
     N,
+    shape: shapeFor(level),
     maxLen: Math.min(12, 2 + Math.ceil(N * 0.6)),
     wrap: level >= 3 ? Math.min(0.7, 0.25 + level * 0.01) : 0,
     turn: Math.min(0.45, 0.2 + level * 0.006),
     loops: level < LOOP_INTRO ? 0 : level === LOOP_INTRO ? 2 : loopCount(level),
   };
+  if (plan.shape !== 'cube') {
+    plan.voxels = plan.shape === 'plus' ? SHAPES.plus() : SHAPES.stairs(level >= 60 ? 4 : 3);
+    // Pick the cells per block face so the shape has about as many cells
+    // as the cube would have had at this level.
+    plan.k = Math.max(2, Math.round(N * Math.sqrt(6 / exposedFaces(plan.voxels))));
+    plan.loops = 0;
+  }
+  return plan;
 }
 
 function loopCount(level) {
@@ -299,7 +407,7 @@ function loopCount(level) {
 export function generateLevel(level) {
   const plan = planLevel(level);
   const { N } = plan;
-  const grid = makeGrid(N);
+  const grid = plan.voxels ? makeSurface(plan.voxels, plan.k) : makeGrid(N);
   const rng = makeRng(`cube:${GEN_VERSION}:${level}`);
   const owner = new Int32Array(grid.count).fill(-1);
   // For each cell, the latest-placed arrow whose path ahead crosses it.
@@ -319,15 +427,43 @@ export function generateLevel(level) {
   // leave, which suits their being the hardest.
   let loopsLeft = plan.loops;
   let loopTries = 0;
+  // On shapes, every start and direction whose straight line climbs an
+  // inside corner. Trying these often makes the shape's special rule matter.
+  const climbers = [];
+  if (plan.voxels) {
+    for (let c = 0; c < grid.count; c++)
+      for (let d = 0; d < 6; d++) {
+        if (grid.next[c * 6 + d] < 0) continue;
+        let x = c;
+        let dir = d;
+        for (let i = 0; i < grid.count; i++) {
+          const j = x * 6 + dir;
+          if (grid.next[j] < 0 || grid.nextType[j] === OUTSIDE) break;
+          if (grid.nextType[j] === INSIDE) {
+            climbers.push([c, d]);
+            break;
+          }
+          x = grid.next[j];
+          dir = grid.nextDir[j];
+        }
+      }
+  }
   while (fails < failLimit && pool.length > 1) {
     const loop = loopsLeft > 0 && loopTries++ < 200;
-    const head = rng.pick(pool);
-    const f = grid.face[head];
-    const dirs = rng.shuffle([0, 1, 2, 3, 4, 5].filter((d) => d !== f && d !== opposite(f)));
+    let head = rng.pick(pool);
+    const f0 = grid.face[head];
+    let dirs = rng.shuffle([0, 1, 2, 3, 4, 5].filter((d) => d !== f0 && d !== opposite(f0)));
+    if (climbers.length && !loop && rng.chance(0.5)) {
+      const [c, d] = rng.pick(climbers);
+      if (owner[c] < 0) {
+        head = c;
+        dirs = [d];
+      }
+    }
     let placed = false;
     for (const d of dirs) {
       const ray = pathAhead(grid, head, d, loop);
-      if (ray.some((c) => owner[c] >= 0)) continue;
+      if (!ray || ray.some((c) => owner[c] >= 0)) continue;
       const path = growBody(grid, owner, head, d, loop ? [] : ray, plan, rng);
       if (!path) continue;
       const k = arrows.length;
@@ -356,7 +492,12 @@ export function generateLevel(level) {
     const choices = ARROW_COLORS.map((_, i) => i).filter((i) => !near.has(i));
     a.color = choices.length ? rng.pick(choices) : rng.int(ARROW_COLORS.length);
   });
-  return { level, N, arrows };
+  const def = { level, N, shape: plan.shape, arrows };
+  if (plan.voxels) {
+    def.voxels = plan.voxels;
+    def.k = plan.k;
+  }
+  return def;
 }
 
 // Late in building, the middle of each face is hard to reach, because
@@ -366,7 +507,7 @@ export function generateLevel(level) {
 // grow into a cell if it leaves before every arrow whose path crosses that
 // cell, so the board stays solvable.
 function fillGaps(grid, arrows, owner, crossedBy, plan, rng) {
-  const cap = plan.maxLen + Math.ceil(grid.N / 2);
+  const cap = plan.maxLen + Math.ceil(plan.N / 2);
   for (let pass = 0; pass < 40; pass++) {
     let grew = false;
     const empty = [];
@@ -435,6 +576,7 @@ export function serialize(board) {
     gen: GEN_VERSION,
     level: board.level,
     N: board.N,
+    ...(board.voxels ? { shape: board.shape, voxels: board.voxels, k: board.k } : {}),
     arrows: board.arrows.map((a) => [a.color, a.loop ? 1 : 0, ...a.path]),
     removed: board.removed.map((r) => (r ? 1 : 0)).join(''),
     red: board.red.map((r) => (r ? 1 : 0)).join(''),
@@ -452,7 +594,20 @@ export function deserialize(text) {
   if (!d || d.game !== 'cube' || !Number.isInteger(d.N) || d.N < 2 || d.N > 20 || !Array.isArray(d.arrows) || !d.arrows.length) {
     throw new Error('That text is not an arrow cube board.');
   }
-  const grid = makeGrid(d.N);
+  let shape = null;
+  if (d.voxels !== undefined) {
+    const ok =
+      Array.isArray(d.voxels) &&
+      d.voxels.length >= 1 &&
+      d.voxels.length <= 64 &&
+      d.voxels.every((v) => Array.isArray(v) && v.length === 3 && v.every((x) => Number.isInteger(x) && Math.abs(x) <= 10)) &&
+      Number.isInteger(d.k) &&
+      d.k >= 2 &&
+      d.k <= 20;
+    if (!ok) throw new Error('The shape in that board is not valid.');
+    shape = { shape: typeof d.shape === 'string' ? d.shape : 'shape', voxels: d.voxels, k: d.k };
+  }
+  const grid = shape ? makeSurface(shape.voxels, shape.k) : makeGrid(d.N);
   const used = new Set();
   const arrows = d.arrows.map((a) => {
     if (!Array.isArray(a) || a.length < 4 || !a.every(Number.isInteger)) throw new Error('An arrow in that board is not valid.');
@@ -465,7 +620,7 @@ export function deserialize(text) {
     }
     return { path, color: Math.abs(color) % ARROW_COLORS.length, loop: loop === 1 };
   });
-  const board = createBoard({ level: Number(d.level) || 0, N: d.N, arrows });
+  const board = createBoard({ level: Number(d.level) || 0, N: d.N, arrows, ...(shape || {}) });
   board.gen = d.gen;
   const removedText = typeof d.removed === 'string' && d.removed.length === arrows.length ? d.removed : '';
   const redText = typeof d.red === 'string' && d.red.length === arrows.length ? d.red : '';
