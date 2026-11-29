@@ -23,7 +23,7 @@
 import { makeRng } from '../shared/rng.js';
 
 // Bump only if you deliberately want every cube level to change.
-export const GEN_VERSION = 3;
+export const GEN_VERSION = 4;
 
 // Directions and face normals: 0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z.
 export const DIRS = [
@@ -381,8 +381,20 @@ export function planLevel(level) {
     N,
     shape: shapeFor(level),
     maxLen: Math.min(12, 2 + Math.ceil(N * 0.6)),
-    wrap: level >= 3 ? Math.min(0.7, 0.25 + level * 0.01) : 0,
+    wrap: level >= 3 ? Math.min(0.9, 0.25 + level * 0.012) : 0,
     turn: Math.min(0.45, 0.2 + level * 0.006),
+    // How hard the generator works at tangling arrows together: how many
+    // candidate arrows it compares for each placement, and how strongly it
+    // prefers tangled ones. Early levels stay close to random, so easy.
+    samples: Math.min(10, 1 + Math.floor(level / 6)),
+    tangle: Math.min(1, level / 60),
+    // How often an arrow may sit with its head right at an edge, pointing
+    // straight off. Nothing can ever block those, so they are giveaways.
+    edgeAllow: Math.max(0.15, 1 - level / 40),
+    // From level 20, a hard limit on arrows with at most one clear cell
+    // ahead of them (per cell of surface). The space they would have used
+    // is covered by growing other arrows instead.
+    shortShare: level < 20 ? Infinity : 0.012,
     loops: level < LOOP_INTRO ? 0 : level === LOOP_INTRO ? 2 : loopCount(level),
   };
   if (plan.shape !== 'cube') {
@@ -430,6 +442,7 @@ export function generateLevel(level) {
   // leave, which suits their being the hardest.
   let loopsLeft = plan.loops;
   let loopTries = 0;
+  let shortLeft = Math.max(4, Math.round(grid.count * plan.shortShare));
   // On shapes, every start and direction whose straight line climbs an
   // inside corner. Trying these often makes the shape's special rule matter.
   const climbers = [];
@@ -451,38 +464,105 @@ export function generateLevel(level) {
         }
       }
   }
+  // The head direction of the arrow whose head is on each cell (or -1).
+  const headDirAt = new Int8Array(grid.count).fill(-1);
+  // For each cell, the arrows whose path ahead crosses it, and for each
+  // arrow, whether a later arrow already sits in its path. An arrow that
+  // nothing blocks will be free at the start, which makes a level easier.
+  const rayArrows = Array.from({ length: grid.count }, () => []);
+  const blocked = [];
+  // Scores a candidate arrow: higher means more tangled, so harder.
+  //  - body cells lying in earlier arrows' paths (each one is a dependency),
+  //  - a long clear line ahead (later arrows will likely land in it),
+  //  - bending over an edge (harder to follow by eye),
+  //  - and a penalty for pointing the same way as heads close by.
+  const score = (path, ray, d) => {
+    let inPaths = 0;
+    let edges = 0;
+    const newlyBlocked = new Set();
+    for (let i = 0; i < path.length; i++) {
+      if (crossedBy[path[i]] >= 0) inPaths++;
+      for (const j of rayArrows[path[i]]) if (!blocked[j]) newlyBlocked.add(j);
+      if (i > 0 && grid.face[path[i]] !== grid.face[path[i - 1]]) edges++;
+    }
+    const head = path[path.length - 1];
+    let same = 0;
+    const near = new Set([head]);
+    for (let r = 0; r < 3; r++)
+      for (const c of [...near])
+        for (let e = 0; e < 6; e++) {
+          const n = grid.next[c * 6 + e];
+          if (n >= 0) near.add(n);
+        }
+    for (const c of near) if (c !== head && headDirAt[c] === d && grid.face[c] === grid.face[head]) same++;
+    if (same) same += 1; // any same-direction neighbour counts extra
+    // Long clear lines are good early on, when later arrows will fill
+    // them. Near the end, nothing will fill them, so they become empty
+    // corridors: then short lines are better (the cap above stops lines so
+    // short that the arrow is an obvious giveaway).
+    const rayWeight = pool.length > grid.count * 0.45 ? 0.12 : -0.35;
+    return plan.tangle * (3 * newlyBlocked.size + 0.4 * inPaths + rayWeight * ray.length + 1.2 * edges - 1.5 * same) + rng.next();
+  };
   while (fails < failLimit && pool.length > 1) {
     const loop = loopsLeft > 0 && loopTries++ < 200;
-    let head = rng.pick(pool);
-    const f0 = grid.face[head];
-    let dirs = rng.shuffle([0, 1, 2, 3, 4, 5].filter((d) => d !== f0 && d !== opposite(f0)));
-    if (climbers.length && !loop && rng.chance(0.5)) {
-      const [c, d] = rng.pick(climbers);
-      if (owner[c] < 0) {
-        head = c;
-        dirs = [d];
+    let best = null;
+    // Empty cells in the path of an arrow that nothing blocks yet. Starting
+    // a new arrow there blocks it.
+    let targets = [];
+    if (plan.samples > 1 && !loop) {
+      for (const c of pool) if (rayArrows[c].some((j) => !blocked[j])) targets.push(c);
+    }
+    for (let sample = 0; sample < (loop ? 1 : plan.samples); sample++) {
+      let head = targets.length && sample % 2 === 1 ? rng.pick(targets) : rng.pick(pool);
+      const f0 = grid.face[head];
+      let dirs = rng.shuffle([0, 1, 2, 3, 4, 5].filter((d) => d !== f0 && d !== opposite(f0)));
+      if (climbers.length && !loop && rng.chance(0.5)) {
+        const [c, d] = rng.pick(climbers);
+        if (owner[c] < 0) {
+          head = c;
+          dirs = [d];
+        }
       }
+      for (const d of dirs) {
+        const ray = pathAhead(grid, head, d, loop);
+        if (!ray || ray.some((c) => owner[c] >= 0)) continue;
+        if (!loop && ray.length === 0 && !rng.chance(plan.edgeAllow)) continue;
+        if (!loop && ray.length <= 1 && shortLeft <= 0) continue;
+        const path = growBody(grid, owner, head, d, loop ? [] : ray, plan, rng);
+        if (!path) continue;
+        const value = plan.samples > 1 ? score(path, ray, d) : 0;
+        if (!best || value > best.value) best = { path, ray, d, value };
+        if (plan.samples === 1) break;
+      }
+      if (best && plan.samples === 1) break;
     }
-    let placed = false;
-    for (const d of dirs) {
-      const ray = pathAhead(grid, head, d, loop);
-      if (!ray || ray.some((c) => owner[c] >= 0)) continue;
-      const path = growBody(grid, owner, head, d, loop ? [] : ray, plan, rng);
-      if (!path) continue;
+    if (best) {
       const k = arrows.length;
-      arrows.push({ path, color: 0, loop });
-      for (const c of ray) crossedBy[c] = Math.max(crossedBy[c], k);
+      arrows.push({ path: best.path, color: 0, loop });
+      for (const c of best.path) for (const j of rayArrows[c]) blocked[j] = true;
+      blocked.push(false);
+      for (const c of best.ray) {
+        crossedBy[c] = Math.max(crossedBy[c], k);
+        rayArrows[c].push(k);
+      }
       if (loop) loopsLeft--;
-      for (const c of path) owner[c] = k;
-      placed = true;
-      break;
-    }
-    if (placed) {
+      for (const c of best.path) owner[c] = k;
+      headDirAt[best.path[best.path.length - 1]] = best.d;
+      if (!loop && best.ray.length <= 1) shortLeft--;
       fails = 0;
       pool = empties();
     } else fails++;
   }
   fillGaps(grid, arrows, owner, crossedBy, plan, rng);
+  const early = plan.samples > 1 ? fillLast(grid, arrows, owner, plan, rng) : [];
+  // Arrows from fillLast leave last of all, so they go first in the list
+  // (the list runs from last-to-leave to first-to-leave).
+  if (early.length) {
+    const shift = early.length;
+    arrows.unshift(...early);
+    for (let c = 0; c < grid.count; c++) if (owner[c] >= 0) owner[c] += shift;
+    early.forEach((a, k) => a.path.forEach((c) => (owner[c] = k)));
+  }
   // Colour arrows so that touching arrows rarely share a colour.
   arrows.forEach((a, k) => {
     if (a.loop) return;
@@ -510,7 +590,9 @@ export function generateLevel(level) {
 // grow into a cell if it leaves before every arrow whose path crosses that
 // cell, so the board stays solvable.
 function fillGaps(grid, arrows, owner, crossedBy, plan, rng) {
-  const cap = plan.maxLen + Math.ceil(plan.N / 2);
+  // Long, winding arrows are fine (Rahel's game has plenty), so tails may
+  // grow well past the usual length to cover the surface.
+  const cap = plan.maxLen + plan.N;
   for (let pass = 0; pass < 40; pass++) {
     let grew = false;
     const empty = [];
@@ -534,6 +616,73 @@ function fillGaps(grid, arrows, owner, crossedBy, plan, rng) {
     }
     if (!grew) break;
   }
+}
+
+// The last pass. Empty cells that lie in no arrow's path can take an arrow
+// that leaves after every other arrow: nothing waits for it, and whatever
+// is in its own way will have left by then. Its line ahead may be full, so
+// these arrows start blocked, which makes the level harder (lines that are
+// already blocked are preferred). Returns the new arrows, the one to leave
+// last first.
+function fillLast(grid, arrows, owner, plan, rng) {
+  const inPath = new Uint8Array(grid.count);
+  for (const a of arrows) {
+    const head = a.path[a.path.length - 1];
+    for (const c of pathAhead(grid, head, headDir(grid, a.path), a.loop) || []) inPath[c] = 1;
+  }
+  const mask = new Int32Array(grid.count);
+  const added = [];
+  const cells = [];
+  for (let c = 0; c < grid.count; c++) if (owner[c] < 0 && !inPath[c]) cells.push(c);
+  for (const head of rng.shuffle(cells)) {
+    if (owner[head] >= 0 || inPath[head]) continue;
+    for (let c = 0; c < grid.count; c++) mask[c] = owner[c] >= 0 || inPath[c] ? 0 : -1;
+    const f = grid.face[head];
+    const dirs = rng.shuffle([0, 1, 2, 3, 4, 5].filter((d) => d !== f && d !== opposite(f)));
+    let best = null;
+    for (const d of dirs) {
+      const ray = rayCells(grid, head, d);
+      if (!ray) continue;
+      const blockedAhead = ray.some((c) => owner[c] >= 0);
+      if (!blockedAhead && ray.length < 2) continue;
+      const path = growBody(grid, mask, head, d, ray, plan, rng);
+      if (!path) continue;
+      const value = (blockedAhead ? 10 : 0) + path.length + rng.next();
+      if (!best || value > best.value) best = { path, ray, value };
+    }
+    if (!best) continue;
+    const k = arrows.length + added.length;
+    for (const c of best.path) owner[c] = k;
+    for (const c of best.ray) inPath[c] = 1;
+    added.push({ path: best.path, color: 0, loop: false });
+  }
+  // Grow these arrows at their tails into neighbouring cells that are in
+  // nobody's path (the same reasoning keeps the level solvable).
+  const cap = plan.maxLen + plan.N;
+  const base = arrows.length;
+  for (let pass = 0; pass < 40; pass++) {
+    let grew = false;
+    for (let c = 0; c < grid.count; c++) {
+      if (owner[c] >= 0 || inPath[c]) continue;
+      const options = [];
+      for (let e = 0; e < 6; e++) {
+        const n = grid.next[c * 6 + e];
+        if (n < 0 || owner[n] < base) continue;
+        const a = added[owner[n] - base];
+        if (a.path[0] === n && a.path.length < cap) options.push(owner[n]);
+      }
+      if (!options.length) continue;
+      const k = rng.pick(options);
+      added[k - base].path.unshift(c);
+      owner[c] = k;
+      grew = true;
+    }
+    if (!grew) break;
+  }
+  // Each new arrow was placed in front of the ones before it.
+  added.reverse();
+  for (let c = 0; c < grid.count; c++) if (owner[c] >= arrows.length) owner[c] = -2; // fixed up by the caller
+  return added;
 }
 
 // Grows an arrow backwards from its head: the first step goes straight

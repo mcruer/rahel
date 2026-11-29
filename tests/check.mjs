@@ -74,7 +74,7 @@ for (let level = 1; level <= LEVELS; level++) {
 console.log(`Checked ${LEVELS} levels in ${((Date.now() - t0) / 1000).toFixed(1)}s.`);
 
 // The exact board of cube level 37, as a fingerprint.
-const CUBE_FP_37 = 2841926232;
+const CUBE_FP_37 = 1230092021;
 // 4. Arrow cube levels can always be cleared, and saving round-trips.
 const CUBE_LEVELS = Math.min(LEVELS, 600);
 for (let level = 1; level <= CUBE_LEVELS; level++) {

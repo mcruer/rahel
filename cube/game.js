@@ -116,24 +116,10 @@ const sun = new THREE.DirectionalLight(0xffffff, 1.15);
 sun.position.set(2, 3.5, 5);
 scene.add(sun);
 
-// The surface: cream, with a faint dot in the middle of every cell.
-const dotCanvas = document.createElement('canvas');
-dotCanvas.width = 64;
-dotCanvas.height = 64;
-{
-  const g = dotCanvas.getContext('2d');
-  g.fillStyle = FACE_COLOR;
-  g.fillRect(0, 0, 64, 64);
-  g.fillStyle = 'rgba(120,100,80,0.2)';
-  g.beginPath();
-  g.arc(32, 32, 4, 0, Math.PI * 2);
-  g.fill();
-}
-const dotTexture = new THREE.CanvasTexture(dotCanvas);
-dotTexture.colorSpace = THREE.SRGBColorSpace;
-dotTexture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-// The polygon offset nudges the surface back, so arrows never flicker into it.
-const surfaceMaterial = new THREE.MeshLambertMaterial({ map: dotTexture, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+// The surface: plain cream. (Grid dots were removed because they made the
+// lines too easy to read.) The polygon offset nudges the surface back, so
+// arrows never flicker into it.
+const surfaceMaterial = new THREE.MeshLambertMaterial({ color: FACE_COLOR, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 const edgeMaterial = new THREE.LineBasicMaterial({ color: 0xc9bca8 });
 let surfaceMesh = null;
 let edgeLines = null;
