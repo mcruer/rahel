@@ -100,7 +100,7 @@ The solver must account for all of these mechanics when it checks that a level i
 These rules were decided from Geordie's screenshots of Rahel's game (November 28, 2026).
 
 - The cube is solid. Each of its six faces is an N×N grid of cells, and the cube is covered in long, bendy arrows drawn along the cells. An arrow can bend around an edge onto the next face.
-- She turns the cube by dragging (with a little momentum after a flick) and zooms with a pinch. Bigger cubes start more zoomed in (a 20×20 cube overflows the screen, as in her game, with cells about 25 points wide), turning slows down while zoomed in, and the bars get a dark backing so they stay readable over the cube. Cubes bigger than 12×12 use sharper face pictures (1536 pixels instead of 1024).
+- She turns the cube by dragging (with a little momentum after a flick) and zooms with a pinch. Every cube starts showing the whole cube (decided by Geordie). Bigger cubes allow a deeper pinch zoom (up to about 5× at 20×20, where cells are about 25 points wide), turning slows down while zoomed in, and the bars get a dark backing so they stay readable over the cube. Cubes bigger than 12×12 use sharper face pictures (1536 pixels instead of 1024).
 - When she taps an arrow, it slides head first along its own path. A normal arrow leaves where its head's straight line meets the edge of its face, so it only needs that line to be clear.
 - **Yellow arrows** (from level 20) must travel all the way around the cube before they leave, so the whole ring of cells ahead of the head, over every edge, must be clear. A card explains them the first time.
 - If something is in the way, the arrow slides up to it, bumps, slides back, and **turns red** (and stays red). The arrow it hit flashes.
@@ -109,7 +109,7 @@ These rules were decided from Geordie's screenshots of Rahel's game (November 28
 - Removing an arrow never blocks another, so she can never get stuck. That is why there is no undo.
 - Hint is free: it makes one arrow that can leave right now glow gold, choosing one that is on screen near the middle. If none is in view, the cube turns to bring one to the centre. Restart asks for a second tap.
 - **Levels:** generated in reverse and seeded by the level number. The first arrow placed is the last to leave, and each new arrow only needs a clear line among the arrows already placed, so every level can be cleared. Yellow arrows are placed first. After that, a second pass grows existing arrows at their tails into any gaps, which covers about 90% of the cube even at 20×20 (an arrow may only grow into a cell if it leaves before every arrow whose path crosses that cell, so levels stay solvable). Faces grow from 3×3 at level 1 to 12×12 at level 100, then to 20×20 at level 200 (Rahel's game goes to about 20×20). A 20×20 level has roughly 300 arrows. Arrows get longer and bendier, and wrap around edges more often, as levels go up. `tests/check.mjs` checks 600 levels and the exact board of level 37 (the cube generator has its own `GEN_VERSION` in `cube/logic.js`).
-- **Look (our own):** a cream cube on the app's dusk background, with arrows in eight colours. Red is kept for mistakes and yellow for loop arrows.
+- **Look (our own):** a cream cube on the app's dusk background. **Arrows are black by default** (decided by Geordie), with red for mistakes and yellow for loop arrows. A "Colourful arrows" switch in the cube's settings gives each arrow one of eight colours instead.
 - **Code:** `cube/logic.js` holds the rules and generator. `cube/game.js` draws the cube with three.js (vendored in `vendor/three/`, version r170). Arrows at rest are painted on the face pictures, and a moving arrow is drawn as a 3D ribbon.
 
 ### Other shapes (to discuss next)
@@ -165,6 +165,7 @@ Rahel needs an easy way to tell us what she doesn't like.
 
 ## Status
 
+- **November 29, 2026:** cube arrows are black by default with a "Colourful arrows" switch, and every cube starts showing the whole cube (version 0.2.3).
 - **November 28, 2026 (night):** cube levels are now densely covered in arrows, with no big empty patches (version 0.2.2). Every cube board changed (cube `GEN_VERSION` 3).
 - **November 28, 2026 (evening):** the arrow cube now grows to 20×20 faces by level 200 (version 0.2.1).
 - **November 28, 2026 (later):** the arrow cube is playable (version 0.2.0), with yellow loop arrows, red arrows, hints, and saved progress.

@@ -267,6 +267,8 @@ const SIZE_STEPS = [
 // Red and yellow are left out on purpose: red marks an arrow that bumped,
 // and yellow is reserved for loop arrows.
 export const ARROW_COLORS = ['#2d2f6b', '#3b7cec', '#1d9a57', '#8c4fe2', '#f08a24', '#d63f8c', '#0f8f8f', '#5a4bd6'];
+// Normal arrows are this near-black unless "Colourful arrows" is on.
+export const PLAIN_COLOR = '#1f1d2b';
 export const LOOP_COLOR = '#f2b705';
 export const RED = '#ff2d4b';
 export const LOOP_INTRO = 20;

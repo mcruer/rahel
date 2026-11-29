@@ -23,6 +23,7 @@ import {
   FACE_AXES,
   ARROW_COLORS,
   LOOP_COLOR,
+  PLAIN_COLOR,
   RED,
   GEN_VERSION,
 } from './logic.js';
@@ -78,7 +79,7 @@ const S = {
   pinch: null,
   spin: { x: 0, y: 0 },
   zoom: 1,
-  baseZoom: 1,
+  maxZoom: 3,
   turn: null, // an automatic turn of the cube, used by Hint
   radius: 1,
   won: false,
@@ -257,10 +258,15 @@ function ribbonGeometry(pts) {
   return geo;
 }
 
+// Black by default; each arrow's own colour if "Colourful arrows" is on.
+function normalColor(a) {
+  return getSettings().cubeColors ? ARROW_COLORS[a.color] : PLAIN_COLOR;
+}
+
 function arrowColor(k) {
   const a = S.board.arrows[k];
   if (S.board.red[k]) return RED;
-  return a.loop ? LOOP_COLOR : ARROW_COLORS[a.color];
+  return a.loop ? LOOP_COLOR : normalColor(a);
 }
 
 // ---------------------------------------------------------------------------
@@ -455,9 +461,10 @@ function beginBoard(def, board) {
   S.lifted.clear();
   S.glow.clear();
   S.won = false;
-  // Bigger cubes start closer, so their arrows are easier to see and tap.
-  S.baseZoom = board.N <= 5 ? 1 : 1 + (board.N - 5) * 0.09;
-  S.zoom = S.baseZoom;
+  // Every cube starts showing the whole cube. Bigger cubes allow a deeper
+  // pinch zoom, so their small arrows can be brought up close.
+  S.zoom = 1;
+  S.maxZoom = Math.max(3, (1 + Math.max(0, board.N - 5) * 0.09) * 2.2);
   S.turn = null;
   S.spin = { x: 0, y: 0 };
   S.particles.clear();
@@ -546,8 +553,7 @@ function onPointerMove(e) {
   } else if (S.pointers.size === 2 && S.pinch) {
     const [a, b] = [...S.pointers.values()];
     const dist = Math.hypot(a.x - b.x, a.y - b.y);
-    const maxZoom = Math.max(3, S.baseZoom * 2.2);
-    S.zoom = Math.min(maxZoom, Math.max(0.6, (S.pinch.zoom * dist) / S.pinch.dist));
+    S.zoom = Math.min(S.maxZoom, Math.max(0.6, (S.pinch.zoom * dist) / S.pinch.dist));
     fitCamera();
   }
   kick();
@@ -652,7 +658,7 @@ function onCleared() {
 function startAnim(a) {
   S.lifted.add(a.k);
   a.material = new THREE.MeshLambertMaterial({ color: arrowColor(a.k), side: THREE.DoubleSide, transparent: true });
-  if (a.type === 'bump') a.material.color.set(S.board.arrows[a.k].loop ? LOOP_COLOR : ARROW_COLORS[S.board.arrows[a.k].color]);
+  if (a.type === 'bump') a.material.color.set(S.board.arrows[a.k].loop ? LOOP_COLOR : normalColor(S.board.arrows[a.k]));
   a.mesh = new THREE.Mesh(ribbonGeometry(routeSlice(a.route, 0, a.route.bodyLen)), a.material);
   pivot.add(a.mesh);
   S.anims.push(a);
@@ -890,6 +896,7 @@ function openSettings() {
   const st = getSettings();
   $('set-sound').checked = st.sound;
   $('set-haptics').checked = st.haptics;
+  $('set-colors').checked = st.cubeColors;
   $('version').textContent = `Version ${APP_VERSION}`;
   show($('settings'));
 }
@@ -980,6 +987,11 @@ function init() {
   $('set-haptics').addEventListener('change', (e) => {
     setSetting('haptics', e.target.checked);
     if (e.target.checked) haptic('light');
+  });
+  $('set-colors').addEventListener('change', (e) => {
+    setSetting('cubeColors', e.target.checked);
+    for (let f = 0; f < 6; f++) paintFace(f);
+    kick();
   });
   $('version').addEventListener('click', onVersionTap);
   onClick($('dev-load'), devLoadBoard);

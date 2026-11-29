@@ -1,7 +1,8 @@
 // Player settings shared by all games (sound, vibration, colour symbols).
 import { load, save } from './storage.js';
 
-const DEFAULTS = { sound: true, haptics: true, symbols: false };
+// cubeColors: arrow cube arrows in many colours (true) or black (false).
+const DEFAULTS = { sound: true, haptics: true, symbols: false, cubeColors: false };
 let cache = null;
 const listeners = new Set();
 
