@@ -7,188 +7,43 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Rahel's Games" />
-    <meta name="theme-color" content="#1d1a3f" />
+    <meta name="theme-color" content="#141820" />
     <meta name="format-detection" content="telephone=no" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
-    <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+    <link rel="icon" href="icons/favicon.png" type="image/png" sizes="32x32" />
     <link rel="stylesheet" href="shared/base.css" />
     <title>Rahel's Games</title>
-    <style>
-      .home {
-        position: fixed;
-        inset: 0;
-        display: flex;
-        flex-direction: column;
-        padding: calc(18px + var(--safe-top)) calc(20px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(20px + var(--safe-left));
-        overflow-y: auto;
-      }
-      .home-top {
-        display: flex;
-        justify-content: flex-end;
-      }
-      .title {
-        margin: 6vh 0 4px;
-        font-size: 40px;
-        font-weight: 800;
-        letter-spacing: -0.5px;
-        line-height: 1.05;
-        text-align: center;
-      }
-      .for {
-        margin: 0 0 5vh;
-        text-align: center;
-        color: var(--ink-soft);
-        font-size: 17px;
-      }
-      .for strong {
-        color: var(--accent);
-        font-weight: 700;
-      }
-      .games {
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
-        width: 100%;
-        max-width: 420px;
-        margin: 0 auto;
-      }
-      .game-card {
-        display: flex;
-        align-items: center;
-        gap: 18px;
-        padding: 18px;
-        border-radius: 26px;
-        background: rgba(255, 255, 255, 0.09);
-        border: 1px solid var(--panel-edge);
-        text-decoration: none;
-        transition: transform 0.12s ease, background 0.12s ease;
-      }
-      .game-card:active {
-        transform: scale(0.97);
-        background: rgba(255, 255, 255, 0.15);
-      }
-      .game-card.soon {
-        opacity: 0.55;
-        pointer-events: none;
-      }
-      .game-art {
-        flex: none;
-        width: 84px;
-        height: 84px;
-        border-radius: 20px;
-        background: linear-gradient(160deg, #3d3480, #241f4d);
-        display: flex;
-        align-items: flex-end;
-        justify-content: center;
-        gap: 6px;
-        padding-bottom: 12px;
-      }
-      .mini-bottle {
-        width: 16px;
-        height: 54px;
-        border: 2px solid rgba(225, 235, 255, 0.7);
-        border-top: 0;
-        border-radius: 0 0 8px 8px;
-        overflow: hidden;
-        display: flex;
-        flex-direction: column-reverse;
-      }
-      .mini-bottle i {
-        display: block;
-        height: 11px;
-        flex: none;
-      }
-      .game-name {
-        font-size: 22px;
-        font-weight: 750;
-      }
-      .game-meta {
-        margin-top: 4px;
-        color: var(--ink-soft);
-        font-size: 15px;
-      }
-      .play {
-        margin-left: auto;
-        flex: none;
-        width: 44px;
-        height: 44px;
-        border-radius: 22px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: linear-gradient(180deg, #ffc98a, #ff9f5a);
-        color: var(--accent-ink);
-      }
-      .play svg {
-        fill: currentColor;
-        stroke: none;
-        width: 20px;
-        height: 20px;
-        margin-left: 3px;
-      }
-      .cube-art {
-        align-items: center;
-        padding: 0;
-      }
-      .cube-art svg {
-        width: 66px;
-        height: 66px;
-        stroke-linecap: round;
-        stroke-linejoin: round;
-        fill: none;
-      }
-      .footer {
-        margin-top: auto;
-        padding-top: 24px;
-        text-align: center;
-        color: var(--ink-faint);
-        font-size: 13px;
-      }
-    </style>
+    <link rel="stylesheet" href="shared/home.css" />
   </head>
   <body>
     <main class="home">
-      <div class="home-top">
-        <button class="icon-btn" id="feedback-btn" aria-label="Send a note">
-          <svg viewBox="0 0 24 24"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-8l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5Z" /></svg>
-        </button>
+      <div class="home-inner">
+        <div class="home-top">
+          <button class="icon-btn" id="feedback-btn" aria-label="Send a note">
+            <svg viewBox="0 0 24 24"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-8l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5Z" /></svg>
+          </button>
+        </div>
+        <header class="home-heading">
+          <h1 class="title" id="app-name">Rahel's Games</h1>
+          <p class="dedication"><span aria-hidden="true">♥</span> Made with love for Rahel</p>
+        </header>
+        <nav class="games" aria-label="Choose a game">
+          <a class="game-card water" href="water/index.html">
+            <img class="game-art" src="art/water-sort.webp" width="960" height="640" alt="" />
+            <h2 class="game-name">Water Sort</h2>
+            <p class="game-meta" id="water-level">Level 1</p>
+            <span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6" /></svg></span>
+          </a>
+          <a class="game-card cube" href="cube/index.html">
+            <img class="game-art" src="art/arrow-cube.webp" width="960" height="640" alt="" />
+            <h2 class="game-name">Arrow Cube</h2>
+            <p class="game-meta" id="cube-level">Level 1</p>
+            <span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6" /></svg></span>
+          </a>
+        </nav>
+        <footer class="footer" id="version"></footer>
       </div>
-      <h1 class="title" id="app-name">Rahel's Games</h1>
-      <p class="for">Made with love for <strong>Rahel</strong></p>
-
-      <div class="games">
-        <a class="game-card" href="water/index.html">
-          <div class="game-art" aria-hidden="true">
-            <div class="mini-bottle"><i style="background: #e8414a"></i><i style="background: #3b7cec"></i><i style="background: #ffdc3f"></i><i style="background: #e8414a"></i></div>
-            <div class="mini-bottle"><i style="background: #3b7cec"></i><i style="background: #3b7cec"></i><i style="background: #86de5b"></i></div>
-            <div class="mini-bottle"><i style="background: #ffdc3f"></i><i style="background: #ffdc3f"></i></div>
-          </div>
-          <div>
-            <div class="game-name">Water Sort</div>
-            <div class="game-meta" id="water-level">Level 1</div>
-          </div>
-          <span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" /></svg></span>
-        </a>
-        <a class="game-card" href="cube/index.html">
-          <div class="game-art cube-art" aria-hidden="true">
-            <svg viewBox="0 0 64 64">
-              <path d="M32 6 56 19v26L32 58 8 45V19Z" fill="#f7f2ea" stroke="none" />
-              <path d="M32 32 56 19M32 32 8 19M32 32v26" stroke="#d9cfbf" stroke-width="1.5" />
-              <path d="M14 26l8 4v8" stroke="#3b7cec" stroke-width="3" /><path d="M19 36l3 4 3-4" stroke="#3b7cec" stroke-width="3" />
-              <path d="M38 44l10-5v-8" stroke="#d63f8c" stroke-width="3" /><path d="M45 33l3-4 3 4" stroke="#d63f8c" stroke-width="3" />
-              <path d="M22 17l10-5 8 4" stroke="#f2b705" stroke-width="3" /><path d="M36 13l4 3-1 4" stroke="#f2b705" stroke-width="3" />
-            </svg>
-          </div>
-          <div>
-            <div class="game-name">Arrow Cube</div>
-            <div class="game-meta" id="cube-level">Level 1</div>
-          </div>
-          <span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" /></svg></span>
-        </a>
-      </div>
-
-      <div class="footer" id="version"></div>
     </main>
 
     <script type="module">

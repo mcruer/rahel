@@ -31,24 +31,18 @@ const HIDDEN_FILL = '#3a3f5c';
 export function makeGeometry(s, cap = 4) {
   const w = 42 * s;
   const hw = w / 2;
-  const layerH = 36 * s;
-  const head = 20 * s;
+  const layerH = 33 * s;
+  const head = 17 * s;
   const H = cap * layerH + head;
-  const r = Math.min(hw, 17 * s);
   const glass = 2.6 * s;
   const pts = [
     [-hw, 0],
     [hw, 0],
-    [hw, H - r],
   ];
-  const seg = 8;
-  for (let i = 1; i <= seg; i++) {
-    const a = (Math.PI / 2) * (i / seg);
-    pts.push([hw - r + r * Math.cos(a), H - r + r * Math.sin(a)]);
-  }
+  const seg = 16;
   for (let i = 0; i <= seg; i++) {
-    const a = Math.PI / 2 + (Math.PI / 2) * (i / seg);
-    pts.push([-hw + r + r * Math.cos(a), H - r + r * Math.sin(a)]);
+    const a = Math.PI * i / seg;
+    pts.push([hw * Math.cos(a), H - hw + hw * Math.sin(a)]);
   }
   const unit = (polyArea(pts) - w * head) / cap;
   return {
@@ -59,7 +53,6 @@ export function makeGeometry(s, cap = 4) {
     layerH,
     head,
     H,
-    r,
     glass,
     pts,
     unit,
@@ -165,14 +158,9 @@ export function surfaceY(geo, x, y, units) {
 
 function bottlePath(ctx, geo, expand = 0, close = true) {
   const hw = geo.hw + expand;
-  const H = geo.H + expand;
-  const r = geo.r + expand;
   ctx.beginPath();
   ctx.moveTo(-hw, 0);
-  ctx.lineTo(-hw, H - r);
-  ctx.arc(-hw + r, H - r, r, Math.PI, Math.PI / 2, true);
-  ctx.lineTo(hw - r, H);
-  ctx.arc(hw - r, H - r, r, Math.PI / 2, 0, true);
+  ctx.arc(0, geo.H - geo.hw, hw, Math.PI, 0, true);
   ctx.lineTo(hw, 0);
   if (close) ctx.closePath();
 }
@@ -189,13 +177,18 @@ function applyPose(ctx, dpr, pose) {
 // ---------------------------------------------------------------------------
 
 // bands: [{ c: colour letter or '?', amt: layers }] from bottom to top.
-// opts: { selected, symbols, dim, cork (0..1), glow (0..1), flash (0..1) }
+// opts: { selected, symbols, cork (0..1), glow (0..1), flash (0..1) }
 export function drawBottle(ctx, dpr, geo, pose, bands, opts = {}) {
   ctx.save();
   // Glass interior tint.
   applyPose(ctx, dpr, pose);
   bottlePath(ctx, geo);
-  ctx.fillStyle = 'rgba(255,255,255,0.07)';
+  const glassTint = ctx.createLinearGradient(-geo.hw, 0, geo.hw, 0);
+  glassTint.addColorStop(0, 'rgba(156,223,221,0.18)');
+  glassTint.addColorStop(0.26, 'rgba(178,232,222,0.05)');
+  glassTint.addColorStop(0.78, 'rgba(5,20,26,0.13)');
+  glassTint.addColorStop(1, 'rgba(164,236,226,0.11)');
+  ctx.fillStyle = glassTint;
   ctx.fill();
   ctx.clip();
 
@@ -213,23 +206,44 @@ export function drawBottle(ctx, dpr, geo, pose, bands, opts = {}) {
   let cum = 0;
   let below = maxY + 2;
   let topSurface = null;
+  let topColor;
   for (const band of bands) {
     if (band.amt <= 0.0005) continue;
     cum += band.amt;
     const h = levelFor(poly, cum * geo.unit);
-    ctx.fillStyle = band.c === '?' ? HIDDEN_FILL : PALETTE[band.c].fill;
+    topColor = band.c === '?' ? HIDDEN_FILL : PALETTE[band.c].fill;
+    ctx.fillStyle = topColor;
     ctx.fillRect(minX - 2, h, maxX - minX + 4, below - h + 0.6);
     below = h;
     topSurface = h;
   }
+  const tilt = Math.abs(pose.angle);
   if (topSurface !== null) {
-    // A soft highlight along the top surface.
-    ctx.fillStyle = 'rgba(255,255,255,0.22)';
-    ctx.fillRect(minX - 2, topSurface, maxX - minX + 4, 2.2 * geo.s);
+    const liquidShade = ctx.createLinearGradient(minX, 0, maxX, 0);
+    liquidShade.addColorStop(0, 'rgba(7,24,31,0.36)');
+    liquidShade.addColorStop(0.23, 'rgba(255,255,255,0.17)');
+    liquidShade.addColorStop(0.55, 'rgba(255,255,255,0)');
+    liquidShade.addColorStop(1, 'rgba(7,24,31,0.34)');
+    ctx.fillStyle = liquidShade;
+    ctx.fillRect(minX - 2, topSurface, maxX - minX + 4, maxY - topSurface + 2);
+
+    // Show the top of the cylinder at rest. As it tilts, flatten the
+    // highlight onto the horizontal liquid surface used for the pour.
+    const depth = Math.max(0, 1 - tilt / 0.2);
+    if (depth > 0) {
+      const [x] = axisPoint(pose, topSurface);
+      ctx.beginPath();
+      ctx.ellipse(x, topSurface, geo.hw, 3.4 * geo.s * depth, 0, 0, Math.PI * 2);
+      ctx.fillStyle = topColor;
+      ctx.fill();
+      ctx.fillStyle = 'rgba(234,255,241,0.22)';
+      ctx.fill();
+    }
+    ctx.fillStyle = `rgba(234,255,241,${0.16 * (1 - depth)})`;
+    ctx.fillRect(minX - 2, topSurface, maxX - minX + 4, 1.5 * geo.s);
   }
 
   // Symbols and "?" marks, only while the bottle is close to upright.
-  const tilt = Math.abs(pose.angle);
   if (tilt < 0.3) {
     const alpha = 1 - tilt / 0.3;
     let acc = 0;
@@ -258,39 +272,67 @@ export function drawBottle(ctx, dpr, geo, pose, bands, opts = {}) {
   }
   ctx.restore();
 
-  // Glass outline, rim and highlight.
+  // Paint the glass reflections in bottle coordinates so they turn with it.
   ctx.save();
   applyPose(ctx, dpr, pose);
-  const g = geo.glass;
-  if (opts.selected || opts.glow > 0) {
-    ctx.shadowColor = opts.glow > 0 ? `rgba(255,236,150,${0.9 * opts.glow})` : 'rgba(255,255,255,0.75)';
-    ctx.shadowBlur = 14 * geo.s;
-  }
-  bottlePath(ctx, geo, g / 2, false);
-  ctx.lineWidth = g;
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = opts.selected ? 'rgba(255,255,255,0.95)' : 'rgba(225,235,255,0.62)';
-  ctx.stroke();
-  ctx.shadowBlur = 0;
-  // Rim
-  const rimW = geo.w + 2 * g + 5 * geo.s;
-  roundRect(ctx, -rimW / 2, -geo.rimH * 0.6, rimW, geo.rimH, geo.rimH / 2);
-  ctx.fillStyle = opts.selected ? 'rgba(255,255,255,0.95)' : 'rgba(225,235,255,0.6)';
-  ctx.fill();
-  // Shine
-  const grad = ctx.createLinearGradient(-geo.hw, 0, geo.hw, 0);
-  grad.addColorStop(0, 'rgba(255,255,255,0)');
-  grad.addColorStop(0.18, 'rgba(255,255,255,0.28)');
-  grad.addColorStop(0.32, 'rgba(255,255,255,0.0)');
-  grad.addColorStop(0.8, 'rgba(255,255,255,0.0)');
-  grad.addColorStop(0.9, 'rgba(255,255,255,0.1)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = grad;
-  bottlePath(ctx, geo, -1 * geo.s);
-  ctx.fill();
-
+  drawGlass(ctx, geo, opts);
   if (opts.cork > 0) drawCork(ctx, geo, opts.cork);
   ctx.restore();
+}
+
+function drawGlass(ctx, geo, opts) {
+  const { hw, glass, rimH, H, s } = geo;
+  const edge = ctx.createLinearGradient(-hw, 0, hw, 0);
+  edge.addColorStop(0, 'rgba(247,225,183,0.88)');
+  edge.addColorStop(0.24, 'rgba(222,249,232,0.58)');
+  edge.addColorStop(0.55, 'rgba(209,237,221,0.33)');
+  edge.addColorStop(1, 'rgba(218,245,240,0.75)');
+  if (opts.selected || opts.glow > 0) {
+    ctx.shadowColor = opts.glow > 0 ? `rgba(255,236,150,${0.9 * opts.glow})` : 'rgba(160,224,211,0.8)';
+    ctx.shadowBlur = 14 * s;
+  }
+  bottlePath(ctx, geo, glass * 0.46, false);
+  ctx.lineWidth = glass * 0.75;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = opts.selected ? '#dcfff5' : edge;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  ctx.save();
+  bottlePath(ctx, geo);
+  ctx.clip();
+  const shine = ctx.createLinearGradient(-hw, 0, hw, 0);
+  shine.addColorStop(0.06, 'transparent');
+  shine.addColorStop(0.13, 'rgba(234,255,247,0.46)');
+  shine.addColorStop(0.23, 'transparent');
+  shine.addColorStop(0.79, 'transparent');
+  shine.addColorStop(0.91, 'rgba(221,250,248,0.22)');
+  shine.addColorStop(0.99, 'transparent');
+  ctx.fillStyle = shine;
+  ctx.fillRect(-hw, rimH * 0.28, 2 * hw, H);
+
+  const base = ctx.createLinearGradient(0, H - hw * 0.72, 0, H);
+  base.addColorStop(0, 'transparent');
+  base.addColorStop(0.67, 'rgba(7,24,31,0.26)');
+  base.addColorStop(1, 'rgba(240,249,208,0.60)');
+  ctx.fillStyle = base;
+  ctx.fillRect(-hw, H - hw * 0.72, 2 * hw, hw);
+  ctx.restore();
+
+  // The opening is a thin oval, with the front lip brighter than the back.
+  const rimW = hw + glass + s;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, rimW, rimH / 2, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(5,20,26,0.42)';
+  ctx.fill();
+  ctx.strokeStyle = opts.selected ? '#dcfff5' : 'rgba(209,237,221,0.63)';
+  ctx.lineWidth = s;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(0, 0, rimW, rimH / 2, 0, Math.PI * 0.12, Math.PI * 0.91);
+  ctx.strokeStyle = 'rgba(255,237,200,0.86)';
+  ctx.lineWidth = 1.45 * s;
+  ctx.stroke();
 }
 
 // The point on the bottle's centre line at world height y.
@@ -450,6 +492,13 @@ export function drawStream(ctx, dpr, x, y0, y1, width, color, wobble) {
   ctx.quadraticCurveTo(x + w1 / 2 + wob, (y0 + y1) / 2, x + w1 / 2, y1);
   ctx.lineTo(x - w1 / 2, y1);
   ctx.quadraticCurveTo(x - w1 / 2 + wob, (y0 + y1) / 2, x - w0 / 2, y0);
+  ctx.fill();
+  const shine = ctx.createLinearGradient(x - w0 / 2, 0, x + w0 / 2, 0);
+  shine.addColorStop(0, 'rgba(7,24,31,0.26)');
+  shine.addColorStop(0.35, 'rgba(255,243,209,0.48)');
+  shine.addColorStop(0.78, 'transparent');
+  shine.addColorStop(1, 'rgba(7,24,31,0.22)');
+  ctx.fillStyle = shine;
   ctx.fill();
   ctx.restore();
 }

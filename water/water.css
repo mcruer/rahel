@@ -1,5 +1,10 @@
 /* Styles for the water sort screen. */
 
+:root {
+  --stage-light: #254747;
+  --game-accent: #a0e0d3;
+}
+
 #stage {
   position: fixed;
   inset: 0;
