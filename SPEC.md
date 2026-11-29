@@ -123,6 +123,7 @@ These rules were decided from Geordie's screenshots of Rahel's game (November 28
 - The generator deliberately tries arrows whose lines climb inside corners, so the rule matters on every shape level. These arrows are usually among the last to leave.
 - **Camera follows yellow arrows (decided, refined November 29):** the shape first turns to show the face the yellow arrow starts on. The arrow then slides at a steady pace and stops at an edge only when the next face would be hard to see (turned more than about 60 degrees away). It waits there while the shape turns (0.8 seconds), aiming between the next two faces so that the following edge usually needs no stop. Once it flies off, the shape turns back to where it was. A blocked yellow arrow is followed the same way to whatever stopped it and back again. Touching the screen hands control straight back, and the arrow finishes quickly.
 - **Blocked yellow arrows (decided):** they stay yellow and get a red outline, so they still read as yellow arrows.
+- **Arrowheads fold over edges:** an arrowhead is a strip that follows the arrow's route and narrows to a point, so it bends over edges and into inside corners like the body, instead of sticking out into the air.
 - **Drawing:** every arrow is now a 3D ribbon on the surface (on cubes too), instead of being painted on face pictures. Arrows stay crisp at any zoom.
 - **Later, maybe:** L and T shapes, long boxes, or a dodecahedron after the birthday.
 
@@ -172,6 +173,7 @@ Rahel needs an easy way to tell us what she doesn't like.
 
 ## Status
 
+- **November 30, 2026 (later):** arrowheads now fold over edges instead of sticking out (version 0.3.4).
 - **November 30, 2026:** smoother camera for yellow arrows (stop at an edge while the shape turns), red outline for blocked yellow arrows, and testing tools: Clear all but yellow, Finish level, Easy levels (version 0.3.3).
 - **November 29, 2026 (night):** cube levels are much harder: fewer giveaway arrows at the edges, deeper chains, more arrows wrapping over edges, fewer same-direction clusters, and no grid dots (version 0.3.2). Every cube board changed (cube `GEN_VERSION` 4).
 - **November 29, 2026 (evening):** yellow arrows on shapes from level 25, the camera follows yellow arrows, and a fix for shapes starting off-centre after using the keyboard (version 0.3.1).

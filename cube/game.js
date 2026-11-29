@@ -220,42 +220,76 @@ function routeSlice(route, s0, s1) {
   return out;
 }
 
-// Builds a flat ribbon with an arrow head, floating just above the surface.
-// "grow" widens the whole arrow (used for outlines and glows).
-function ribbonGeometry(pts, grow = 0, lift = LIFT) {
-  const pos = [];
-  const nor = [];
-  const idx = [];
-  const width = WIDTH + 2 * grow;
-  const P = pts.map((q) => add(q.p, q.n, lift));
-  if (grow > 0 && P.length > 1) P[0] = add(P[0], norm(sub(P[0], P[1])), grow);
+// Builds a flat strip through lifted points P (with surface directions N),
+// with the given half-width at each point. Corners are mitred so the strip
+// keeps its width when it turns.
+function addStrip(pos, nor, idx, P, N, halves) {
+  const start = pos.length / 3;
   const segs = [];
   for (let i = 1; i < P.length; i++) segs.push(norm(sub(P[i], P[i - 1])));
   for (let i = 0; i < P.length; i++) {
-    const n = pts[i].n;
+    const n = N[i];
     const tPrev = segs[Math.max(0, i - 1)];
     const tNext = segs[Math.min(segs.length - 1, i)];
     const s1 = norm(cross(n, tPrev));
     const s2 = norm(cross(n, tNext));
     const m = norm(add(s1, s2));
-    const scale = (width / 2) / Math.max(0.35, dot(m, s1));
+    const scale = halves[i] / Math.max(0.35, dot(m, s1));
     pos.push(...add(P[i], m, scale), ...add(P[i], m, -scale));
     nor.push(...n, ...n);
     if (i > 0) {
-      const a = (i - 1) * 2;
+      const a = start + (i - 1) * 2;
       idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
     }
   }
-  // Arrow head
-  const t = segs[segs.length - 1];
-  const end = add(P[P.length - 1], t, -grow);
-  const n = pts[pts.length - 1].n;
-  const side = norm(cross(n, t));
-  const base = pos.length / 3;
+}
+
+// Builds an arrow as a flat ribbon floating just above the surface. The body
+// is the part of the route between distances s0 and s1. The head is a strip
+// that carries on along the same route and narrows to a point, so it folds
+// over edges just like the body instead of sticking out into the air.
+// "grow" widens the whole arrow (used for outlines and glows).
+function ribbonGeometry(route, s0, s1, grow = 0, lift = LIFT) {
+  const pos = [];
+  const nor = [];
+  const idx = [];
+  const lifted = (q) => add(q.p, q.n, lift);
+  // Body (an outline also reaches a little past the tail).
+  const body = routeSlice(route, Math.max(0, s0 - grow), s1 - grow * 0.5);
+  if (grow > 0 && s0 - grow < 0 && body.length > 1) {
+    // At the very start of a route there is nothing behind the tail, so
+    // extend the first point backwards instead.
+    body[0] = { p: add(body[0].p, norm(sub(body[0].p, body[1].p)), grow), n: body[0].n };
+  }
+  addStrip(pos, nor, idx, body.map(lifted), body.map((q) => q.n), body.map(() => WIDTH / 2 + grow));
+  // Head: from a little behind the body's end to the tip. The tip of an
+  // outline reaches only slightly further, so it never pokes past an edge.
+  const h0 = s1 - grow;
+  const h1 = s1 + HEAD_LEN + Math.min(grow * 2.2, 0.05);
+  const head = routeSlice(route, h0, h1);
   const half = HEAD_HALF + grow * 1.6;
-  pos.push(...add(end, side, half), ...add(end, side, -half), ...add(end, t, HEAD_LEN + grow * 2.2));
-  nor.push(...n, ...n, ...n);
-  idx.push(base, base + 1, base + 2);
+  const at = (q) => {
+    // Distance of this point along the route, from the cumulative lengths.
+    let best = h0;
+    let bestD = Infinity;
+    const pts = route.pts;
+    for (let i = 1; i < pts.length; i++) {
+      const a0 = route.cum[i - 1];
+      const a1 = route.cum[i];
+      if (a1 < h0 - 1e-6 || a0 > h1 + 1e-6) continue;
+      const seg = sub(pts[i].p, pts[i - 1].p);
+      const L = len(seg) || 1;
+      const t = Math.max(0, Math.min(1, dot(sub(q.p, pts[i - 1].p), seg) / (L * L)));
+      const d = len(sub(add(pts[i - 1].p, seg, t), q.p));
+      if (d < bestD) {
+        bestD = d;
+        best = a0 + t * L;
+      }
+    }
+    return best;
+  };
+  const halves = head.map((q) => half * Math.max(0, Math.min(1, (h1 - at(q)) / (h1 - h0))));
+  addStrip(pos, nor, idx, head.map(lifted), head.map((q) => q.n), halves);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
@@ -293,7 +327,8 @@ function repaintArrow(k) {
   clearArrowMeshes(k);
   if (S.board.removed[k] || S.lifted.has(k)) return;
   const a = S.board.arrows[k];
-  const pts = cellsToPoints(a.path);
+  const route = exitRoute(k);
+  const len0 = route.bodyLen;
   const add3 = (geo, mat, order) => {
     const m = new THREE.Mesh(geo, mat);
     m.renderOrder = order;
@@ -303,13 +338,13 @@ function repaintArrow(k) {
   const glow = S.glow.get(k);
   if (glow && glow.until > performance.now()) {
     const color = glow.kind === 'hint' ? '#ffc400' : RED;
-    add3(ribbonGeometry(pts, 0.24, LIFT * 0.5), materialFor(color, glow.kind === 'hint' ? 0.55 : 0.35), 1);
+    add3(ribbonGeometry(route, 0, len0, 0.24, LIFT * 0.5), materialFor(color, glow.kind === 'hint' ? 0.55 : 0.35), 1);
   }
   if (a.loop) {
     const red = S.board.red[k];
-    add3(ribbonGeometry(pts, red ? 0.1 : 0.045, LIFT * 0.8), materialFor(red ? RED : '#a87a00'), 2);
+    add3(ribbonGeometry(route, 0, len0, red ? 0.1 : 0.045, LIFT * 0.8), materialFor(red ? RED : '#a87a00'), 2);
   }
-  add3(ribbonGeometry(pts), materialFor(arrowColor(k)), 3);
+  add3(ribbonGeometry(route, 0, len0), materialFor(arrowColor(k)), 3);
 }
 
 function repaintAll() {
@@ -675,7 +710,7 @@ function startAnim(a) {
   S.lifted.add(a.k);
   a.material = new THREE.MeshLambertMaterial({ color: arrowColor(a.k), side: THREE.DoubleSide, transparent: true });
   if (a.type === 'bump') a.material.color.set(S.board.arrows[a.k].loop ? LOOP_COLOR : normalColor(S.board.arrows[a.k]));
-  a.mesh = new THREE.Mesh(ribbonGeometry(routeSlice(a.route, 0, a.route.bodyLen)), a.material);
+  a.mesh = new THREE.Mesh(ribbonGeometry(a.route, 0, a.route.bodyLen), a.material);
   pivot.add(a.mesh);
   S.anims.push(a);
   repaintArrow(a.k);
@@ -734,7 +769,7 @@ function stepAnim(a, dt) {
   a.offset = offset || 0;
   if (done) return true;
   a.mesh.geometry.dispose();
-  a.mesh.geometry = ribbonGeometry(routeSlice(route, offset, offset + route.bodyLen));
+  a.mesh.geometry = ribbonGeometry(route, offset, offset + route.bodyLen);
   return false;
 }
 
