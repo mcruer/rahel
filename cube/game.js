@@ -443,10 +443,71 @@ function resize() {
   kick();
 }
 
-function startLevel(level) {
+// ---------------------------------------------------------------------------
+// Building levels in the background
+//
+// Big levels take up to a second or so to build. A background worker
+// (worker.js) builds them away from the screen, so the game never freezes,
+// and it builds the next level while she plays the current one. If the
+// worker cannot run, levels are built directly instead.
+// ---------------------------------------------------------------------------
+
+let worker = null;
+const waiting = new Map();
+let nextJob = 1;
+try {
+  worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+  worker.onmessage = (e) => {
+    const { id, def, error } = e.data;
+    const job = waiting.get(id);
+    waiting.delete(id);
+    if (!job) return;
+    if (error) job.reject(new Error(error));
+    else job.resolve(def);
+  };
+  worker.onerror = () => {
+    worker = null;
+    for (const job of waiting.values()) job.reject(new Error('worker failed'));
+    waiting.clear();
+  };
+} catch (e) {
+  worker = null;
+}
+
+const built = new Map(); // "level:easy" -> promise of the level
+function levelPromise(level, easy) {
+  const key = `${level}:${easy ? 1 : 0}`;
+  if (!built.has(key)) {
+    const direct = () => generateLevel(level, { easy });
+    const promise = worker
+      ? new Promise((resolve, reject) => {
+          const id = nextJob++;
+          waiting.set(id, { resolve, reject });
+          worker.postMessage({ id, level, easy });
+        }).catch(direct)
+      : new Promise((resolve) => setTimeout(() => resolve(direct()), 0));
+    built.set(key, promise);
+    while (built.size > 4) built.delete(built.keys().next().value);
+  }
+  return built.get(key);
+}
+
+let startToken = 0;
+async function startLevel(level) {
   // "Easy levels" is a developer switch for testing.
   const easy = !!getSettings().cubeEasy;
-  const def = generateLevel(level, { easy });
+  const token = ++startToken;
+  // Only mention building if it takes more than a moment.
+  const notice = setTimeout(() => showToast('Building the level\u2026', 0), 250);
+  let def;
+  try {
+    def = await levelPromise(level, easy);
+  } catch (e) {
+    def = generateLevel(level, { easy });
+  }
+  clearTimeout(notice);
+  if (token !== startToken) return; // a newer level was asked for meanwhile
+  hideToast();
   let board = null;
   if (progress.current) {
     try {
@@ -458,6 +519,8 @@ function startLevel(level) {
   }
   S.loaded = false;
   beginBoard(def, board || createBoard(def));
+  // Build the next level while she plays this one.
+  setTimeout(() => levelPromise(level + 1, easy), 800);
 }
 
 function beginBoard(def, board) {
@@ -660,7 +723,7 @@ function pickArrow(x, y) {
 }
 
 function onTap(x, y) {
-  if (S.won) return;
+  if (S.won || !S.board || !surfaceMesh) return;
   const k = pickArrow(x, y);
   if (k < 0 || S.lifted.has(k)) return;
   const res = tapArrow(S.board, k);
@@ -1035,7 +1098,7 @@ function drawFx() {
 // ---------------------------------------------------------------------------
 
 function doRestart() {
-  if (S.won) return;
+  if (S.won || !S.board) return;
   if (remaining(S.board) === S.board.arrows.length && !S.board.mistakes) return;
   const now = performance.now();
   if (now - S.restartArmed > 2500) {
@@ -1052,7 +1115,7 @@ function doRestart() {
 // already on screen, near the middle. If none is in view (for example when
 // zoomed in on a big cube), it turns the cube to bring one into view.
 function doHint() {
-  if (S.won) return;
+  if (S.won || !S.board) return;
   const free = freeArrows(S.board).filter((k) => !S.lifted.has(k));
   if (!free.length) return;
   pivot.updateMatrixWorld();
@@ -1296,7 +1359,7 @@ function init() {
     button: $('feedback-btn'),
     getContext: () => ({
       game: 'cube',
-      level: S.loaded ? `loaded (progress ${progress.level})` : String(S.def.level),
+      level: S.loaded ? `loaded (progress ${progress.level})` : S.def ? String(S.def.level) : String(progress.level),
       state: S.board ? serialize(S.board) : '',
     }),
   });

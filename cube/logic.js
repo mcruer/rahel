@@ -485,7 +485,230 @@ export function generateLevel(level, { easy = false } = {}) {
   if (!def || (plan.freeCap !== Infinity && coverage(def, grid) < 0.82)) {
     def = buildLevel(plan, grid, makeRng(`cube:${GEN_VERSION}:${level}:relaxed`), grid.count * 0.4);
   }
+  if (plan.freeCap !== Infinity) tighten(def, grid, plan.freeCap, makeRng(`cube-tighten:${GEN_VERSION}:${level}`));
   return def;
+}
+
+// ---------------------------------------------------------------------------
+// Tightening a finished board
+//
+// A level can be cleared exactly when no group of arrows waits on each other
+// in a circle (each arrow waits for the arrows on its line ahead). Playing
+// it, the arrows come free in waves: first the ones nothing blocks, then the
+// ones freed once those have gone, and so on. Any wave bigger than the cap
+// means more arrows can be tapped at once than the level intends.
+//
+// This pass reverses arrows (the tail becomes the head) in oversized waves.
+// A reversed arrow covers exactly the same cells, so the cube stays just as
+// covered, but it points somewhere else and is usually blocked. A reversal
+// is kept only if the level can still be cleared and the waves get closer
+// to the cap.
+// ---------------------------------------------------------------------------
+
+function tighten(def, grid, cap, rng) {
+  const arrows = def.arrows;
+  const owner = new Int32Array(grid.count).fill(-1);
+  arrows.forEach((a, k) => a.path.forEach((c) => (owner[c] = k)));
+  // waitsFor[k]: the arrows on arrow k's line ahead.
+  const waitsFor = arrows.map((a, k) => blockersOf(grid, owner, a, k));
+  if (waitsFor.some((w) => w === null)) return;
+
+  // Splits the board into waves. Returns null if some arrows never come
+  // free (the level could not be cleared).
+  // Arrows taken out by the last-resort move (see tryRemove).
+  const removed = new Set();
+  const waves = () => {
+    const n = arrows.length;
+    const left = waitsFor.map((w) => w.size);
+    const freedBy = Array.from({ length: n }, () => []);
+    waitsFor.forEach((w, k) => w.forEach((j) => freedBy[j].push(k)));
+    let wave = [];
+    for (let k = 0; k < n; k++) if (left[k] === 0 && !removed.has(k)) wave.push(k);
+    const sizes = [];
+    let done = 0;
+    while (wave.length) {
+      sizes.push(wave.length);
+      done += wave.length;
+      const next = [];
+      for (const k of wave) for (const d of freedBy[k]) if (--left[d] === 0) next.push(d);
+      wave = next;
+    }
+    return done === n - removed.size ? sizes : null;
+  };
+  // How far the waves are over the cap. Each wave's excess is squared, so
+  // one huge wave counts for more than several slightly big ones, and
+  // moving an arrow out of the biggest wave counts as progress.
+  const excess = (sizes) => sizes.reduce((sum, x) => sum + Math.max(0, x - cap) ** 2, 0);
+  // Which wave each arrow is in, to pick arrows from oversized waves.
+  const waveOf = () => {
+    const n = arrows.length;
+    const left = waitsFor.map((w) => w.size);
+    const freedBy = Array.from({ length: n }, () => []);
+    waitsFor.forEach((w, k) => w.forEach((j) => freedBy[j].push(k)));
+    const out = new Int32Array(n).fill(-1);
+    let wave = [];
+    for (let k = 0; k < n; k++) if (left[k] === 0 && !removed.has(k)) wave.push(k);
+    for (let i = 0; wave.length; i++) {
+      const next = [];
+      for (const k of wave) {
+        out[k] = i;
+        for (const d of freedBy[k]) if (--left[d] === 0) next.push(d);
+      }
+      wave = next;
+    }
+    return out;
+  };
+
+  // For each cell, the arrows whose line ahead crosses it.
+  const lineIndex = Array.from({ length: grid.count }, () => new Set());
+  const aheadOf = (a) => pathAhead(grid, a.path[a.path.length - 1], headDir(grid, a.path), a.loop) || [];
+  arrows.forEach((a, k) => aheadOf(a).forEach((c) => lineIndex[c].add(k)));
+
+  let sizes = waves();
+  if (!sizes) return;
+  let score = excess(sizes);
+  const accept = () => {
+    const next = waves();
+    if (next && excess(next) < score) {
+      sizes = next;
+      score = excess(next);
+      return true;
+    }
+    return false;
+  };
+
+  // Move 1: reverse arrow k.
+  const tryReverse = (k) => {
+    const a = arrows[k];
+    const reversed = a.path.slice().reverse();
+    const trial = blockersOf(grid, owner, { path: reversed, loop: false }, k);
+    if (!trial || trial.size === 0) return false;
+    const old = waitsFor[k];
+    waitsFor[k] = trial;
+    if (!accept()) {
+      waitsFor[k] = old;
+      return false;
+    }
+    aheadOf(a).forEach((c) => lineIndex[c].delete(k));
+    a.path = reversed;
+    aheadOf(a).forEach((c) => lineIndex[c].add(k));
+    return true;
+  };
+
+  // Move 2: grow a neighbouring arrow's tail into an empty cell on arrow
+  // k's line ahead, so that arrow blocks k.
+  const tryBlock = (k) => {
+    for (const c of rng.shuffle(aheadOf(arrows[k]).filter((x) => owner[x] < 0))) {
+      for (let d = 0; d < 6; d++) {
+        const m = grid.next[c * 6 + d];
+        if (m < 0) continue;
+        const j = owner[m];
+        if (j < 0 || j === k || arrows[j].loop || arrows[j].path[0] !== m) continue;
+        // Tentatively grow j's tail into c.
+        arrows[j].path.unshift(c);
+        owner[c] = j;
+        const selfOk = blockersOf(grid, owner, arrows[j], j) !== null;
+        const touched = [...lineIndex[c]];
+        const saved = touched.map((i) => waitsFor[i]);
+        if (selfOk) for (const i of touched) if (i !== j) waitsFor[i] = new Set([...waitsFor[i], j]);
+        if (selfOk && accept()) return true;
+        touched.forEach((i, x) => (waitsFor[i] = saved[x]));
+        arrows[j].path.shift();
+        owner[c] = -1;
+      }
+    }
+    return false;
+  };
+
+  // Move 3: put a new short arrow into the empty cells on arrow k's line
+  // ahead. It blocks k, and its own line must be blocked by something, so
+  // it is not free itself.
+  const tryInsert = (k) => {
+    for (const head of rng.shuffle(aheadOf(arrows[k]).filter((x) => owner[x] < 0))) {
+      const f = grid.face[head];
+      for (const d of rng.shuffle([0, 1, 2, 3, 4, 5].filter((e) => e !== f && e !== opposite(f)))) {
+        const back = grid.next[head * 6 + opposite(d)];
+        if (back < 0 || owner[back] >= 0) continue;
+        const path = [back, head];
+        if (headDir(grid, path) !== d) continue;
+        // Its line ahead must hold some other arrow, and not its own body.
+        const ahead = rayCells(grid, head, d);
+        if (!ahead || ahead.includes(back) || !ahead.some((c) => owner[c] >= 0)) continue;
+        const x = arrows.length;
+        arrows.push({ path, color: rng.int(ARROW_COLORS.length), loop: false });
+        for (const c of path) owner[c] = x;
+        const mine = blockersOf(grid, owner, arrows[x], x);
+        waitsFor.push(mine || new Set());
+        const touched = [...new Set([...lineIndex[back], ...lineIndex[head]])];
+        const saved = touched.map((i) => waitsFor[i]);
+        for (const i of touched) if (i !== x) waitsFor[i] = new Set([...waitsFor[i], x]);
+        if (mine && mine.size && accept()) {
+          ahead.forEach((c) => lineIndex[c].add(x));
+          return true;
+        }
+        touched.forEach((i, y) => (waitsFor[i] = saved[y]));
+        waitsFor.pop();
+        arrows.pop();
+        for (const c of path) owner[c] = -1;
+      }
+    }
+    return false;
+  };
+
+  // Move 4 (last resort): remove a short arrow altogether. It costs a few
+  // cells of coverage, so only up to about 2% of the surface in total.
+  let removedCells = 0;
+  const tryRemove = (k) => {
+    const a = arrows[k];
+    if (a.path.length > 3 || removedCells + a.path.length > grid.count * 0.02) return false;
+    const touched = [...new Set(a.path.flatMap((c) => [...lineIndex[c]]))].filter((i) => i !== k && waitsFor[i].has(k));
+    const saved = touched.map((i) => waitsFor[i]);
+    for (const i of touched) waitsFor[i] = new Set([...waitsFor[i]].filter((j) => j !== k));
+    removed.add(k);
+    if (accept()) {
+      for (const c of a.path) owner[c] = -1;
+      removedCells += a.path.length;
+      aheadOf(a).forEach((c) => lineIndex[c].delete(k));
+      return true;
+    }
+    removed.delete(k);
+    touched.forEach((i, y) => (waitsFor[i] = saved[y]));
+    return false;
+  };
+
+  for (let pass = 0; pass < 12 && score > 0; pass++) {
+    const which = waveOf();
+    const candidates = rng.shuffle(arrows.map((_, k) => k).filter((k) => !arrows[k].loop && sizes[which[k]] > cap));
+    let improved = false;
+    for (const k of candidates) {
+      if (sizes[which[k]] <= cap) continue;
+      if (removed.has(k)) continue;
+      if (tryReverse(k) || tryBlock(k) || tryInsert(k) || tryRemove(k)) improved = true;
+      if (score === 0) break;
+    }
+    if (!improved) break;
+  }
+  if (removed.size) def.arrows = arrows.filter((_, k) => !removed.has(k));
+}
+
+// The arrows on an arrow's line ahead, or null if the arrow would block
+// itself (its own body on its line), which can never be cleared.
+function blockersOf(grid, owner, a, k) {
+  const head = a.path[a.path.length - 1];
+  const dir = headDir(grid, a.path);
+  const ahead = pathAhead(grid, head, dir, a.loop);
+  if (!ahead) return null;
+  const out = new Set();
+  for (const c of ahead) {
+    const o = owner[c];
+    if (o < 0) continue;
+    if (o === k) {
+      if (a.loop) continue;
+      return null;
+    }
+    out.add(o);
+  }
+  return out;
 }
 
 function coverage(def, grid) {
@@ -515,6 +738,9 @@ function buildLevel(plan, grid, rng, slackAfter) {
   let loopsLeft = plan.loops;
   let loopTries = 0;
   let shortLeft = Math.max(4, Math.round(grid.count * plan.shortShare));
+  // With a cap on free arrows, edge giveaways (nothing can ever block
+  // them) would use up the cap by themselves, so allow only a few.
+  if (plan.freeCap !== Infinity) shortLeft = Math.min(shortLeft, Math.max(1, Math.floor(plan.freeCap / 2)));
   // On shapes, every start and direction whose straight line climbs an
   // inside corner. Trying these often makes the shape's special rule matter.
   const climbers = [];

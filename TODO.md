@@ -30,7 +30,8 @@ This is the running list of what is left before Rahel's birthday on **December 4
 - [ ] Check on the iPhone that shapes now start centred after using "Go to level" (the fix for this is a best guess: the screen was measured while the keyboard was open).
 - [ ] Watch a few yellow arrows with the camera following them (levels 25, 30 and 35 have them on shapes), and judge the speed.
 - [ ] **Choose the hard-level peak:** play level 30 (cube, 3 free arrows at a time), level 40 (plus sign, 3 at a time) and level 50 (cube, 2 at a time), and pick.
-- [ ] Big cube levels (about 100 and up): make hard levels properly hard while staying covered, and build levels in the background so there is no pause.
+- [x] Build cube levels in the background, so there is no pause (December 1).
+- [ ] Big cube levels (about 100 and up): hard levels are much tighter now (level 210: about 4 free while playing) but still have 7 to 15 free at the start. The next step would be re-routing the long "keystone" arrows.
 - [ ] Try the shape levels on the iPhone (use "Go to level" for levels 5, 10, 15 and 105), and decide whether to add more shapes.
 - [ ] Hidden birthday message, once its wording is decided.
 
