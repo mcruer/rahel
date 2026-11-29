@@ -153,7 +153,7 @@ function cellsToPoints(cells, startPrev = -1) {
   for (const c of cells) {
     if (prev >= 0 && g.face[prev] !== g.face[c]) {
       const d = stepDir(g, prev, c);
-      out.push({ p: add(g.center[prev], DIRS[d], 0.5), n: norm(add(DIRS[g.face[prev]], DIRS[g.face[c]])) });
+      out.push({ p: add(g.center[prev], DIRS[d], 0.5), n: norm(add(DIRS[g.face[prev]], DIRS[g.face[c]])), edge: true });
     }
     out.push({ p: g.center[c], n: DIRS[g.face[c]] });
     prev = c;
@@ -268,10 +268,11 @@ function normalColor(a) {
   return getSettings().cubeColors ? ARROW_COLORS[a.color] : PLAIN_COLOR;
 }
 
+// A yellow arrow that bumped stays yellow, with a red outline instead.
 function arrowColor(k) {
   const a = S.board.arrows[k];
-  if (S.board.red[k]) return RED;
-  return a.loop ? LOOP_COLOR : normalColor(a);
+  if (a.loop) return LOOP_COLOR;
+  return S.board.red[k] ? RED : normalColor(a);
 }
 
 // ---------------------------------------------------------------------------
@@ -304,7 +305,10 @@ function repaintArrow(k) {
     const color = glow.kind === 'hint' ? '#ffc400' : RED;
     add3(ribbonGeometry(pts, 0.24, LIFT * 0.5), materialFor(color, glow.kind === 'hint' ? 0.55 : 0.35), 1);
   }
-  if (a.loop && !S.board.red[k]) add3(ribbonGeometry(pts, 0.045, LIFT * 0.8), materialFor('#a87a00'), 2);
+  if (a.loop) {
+    const red = S.board.red[k];
+    add3(ribbonGeometry(pts, red ? 0.1 : 0.045, LIFT * 0.8), materialFor(red ? RED : '#a87a00'), 2);
+  }
   add3(ribbonGeometry(pts), materialFor(arrowColor(k)), 3);
 }
 
@@ -405,12 +409,14 @@ function resize() {
 }
 
 function startLevel(level) {
-  const def = generateLevel(level);
+  // "Easy levels" is a developer switch for testing.
+  const easy = !!getSettings().cubeEasy;
+  const def = generateLevel(level, { easy });
   let board = null;
   if (progress.current) {
     try {
       const saved = deserialize(progress.current);
-      if (saved.level === level && saved.gen === GEN_VERSION && saved.arrows.length === def.arrows.length) board = saved;
+      if (saved.level === level && saved.gen === GEN_VERSION && saved.easy === easy && saved.arrows.length === def.arrows.length) board = saved;
     } catch (e) {
       board = null;
     }
@@ -452,7 +458,7 @@ function beginBoard(def, board) {
 }
 
 function updateLabels() {
-  $('level-label').textContent = S.loaded ? 'Loaded board' : `Level ${S.def.level}`;
+  $('level-label').textContent = S.loaded ? 'Loaded board' : `Level ${S.def.level}${S.board.easy ? ' (easy)' : ''}`;
   const left = remaining(S.board);
   $('arrows-left').textContent = left === 1 ? '1 arrow left' : `${left} arrows left`;
 }
@@ -618,9 +624,8 @@ function onTap(x, y) {
     sfx.whoosh(1 - remaining(S.board) / S.board.arrows.length);
     haptic('light');
     const loop = S.board.arrows[k].loop;
-    // A yellow arrow travels more slowly, and the camera follows it.
-    const dur = loop ? Math.min(4.5, Math.max(2.2, 2 + (route.surfaceLen - route.bodyLen) / 30)) : 0;
-    const anim = { type: 'fly', k, route, t: 0, loop, dur, offset: 0 };
+    const anim = { type: 'fly', k, route, t: 0, loop, offset: 0 };
+    if (loop) anim.stops = faceStops(route, 0, route.surfaceLen - route.bodyLen);
     startAnim(anim);
     if (loop) startFollow(anim);
     if (S.tutorial) {
@@ -642,12 +647,12 @@ function onTap(x, y) {
     }
     reach = Math.max(0.08, reach - 0.5 - HEAD_LEN + 0.12);
     const loop = S.board.arrows[k].loop;
-    // A yellow arrow slides slowly, so the camera can follow it to whatever
-    // stopped it and back again.
-    const forward = loop ? 0.45 + 0.045 * reach : 0.05 + 0.035 * reach;
-    const pause = loop ? 0.2 : 0;
-    const back = loop ? Math.max(0.3, forward * 0.8) : 0.24;
-    const anim = { type: 'bump', k, route, t: 0, reach, forward, pause, dur: forward + pause + back, blocker: res.blocker, knocked: false, loop, offset: 0 };
+    const forward = 0.05 + 0.035 * reach;
+    const anim = { type: 'bump', k, route, t: 0, reach, forward, pause: 0, dur: forward + 0.24, blocker: res.blocker, knocked: false, loop, offset: 0 };
+    if (loop) {
+      anim.phase = 'forward';
+      anim.stops = faceStops(route, 0, reach);
+    }
     startAnim(anim);
     if (loop) startFollow(anim);
   }
@@ -685,42 +690,44 @@ function disposeAnim(a) {
   }
 }
 
+// The bump: a sound, and the arrow that was hit glows briefly.
+function knock(a) {
+  a.knocked = true;
+  sfx.knock();
+  if (!a.loop) a.material.color.set(RED);
+  S.glow.set(a.blocker, { kind: 'hit', until: performance.now() + 450 });
+  repaintArrow(a.blocker);
+  setTimeout(() => {
+    if (S.board && !S.board.removed[a.blocker] && !S.lifted.has(a.blocker)) repaintArrow(a.blocker);
+    kick();
+  }, 470);
+}
+
 function stepAnim(a, dt) {
   a.t += dt;
   const { route } = a;
   let offset;
   let done = false;
-  if (a.type === 'fly') {
-    const end = route.cum[route.cum.length - 1] - route.bodyLen;
-    if (a.loop) {
-      // Speeds up gently over a fixed time, so the camera can keep up.
-      const u = Math.min(1, a.t / a.dur);
-      offset = end * u * (0.55 + 0.45 * u);
-    } else {
-      // Bigger cubes have longer journeys, so arrows speed up a little more.
-      offset = 7 * a.t + 0.5 * 45 * Math.max(1, S.grid.N / 10) * a.t * a.t;
-    }
+  const end = route.cum[route.cum.length - 1] - route.bodyLen;
+  if (a.loop) {
+    stepLoop(a, dt);
+    offset = a.offset;
+    done = !!a.done;
+    if (a.type === 'fly') a.material.opacity = offset > end - 6 ? Math.max(0, 1 - (offset - (end - 6)) / 6) : 1;
+  } else if (a.type === 'fly') {
+    // Bigger cubes have longer journeys, so arrows speed up a little more.
+    offset = 7 * a.t + 0.5 * 45 * Math.max(1, S.grid.N / 10) * a.t * a.t;
     const fadeFrom = end - 6;
     a.material.opacity = offset > fadeFrom ? Math.max(0, 1 - (offset - fadeFrom) / 6) : 1;
     if (offset >= end) done = true;
   } else {
     if (a.t < a.forward) {
       const p = a.t / a.forward;
-      offset = a.reach * (a.loop ? easeInOut(p) : p * p);
+      offset = a.reach * p * p;
     } else {
-      if (!a.knocked) {
-        a.knocked = true;
-        sfx.knock();
-        a.material.color.set(RED);
-        S.glow.set(a.blocker, { kind: 'hit', until: performance.now() + 450 });
-        repaintArrow(a.blocker);
-        setTimeout(() => {
-          if (S.board && !S.board.removed[a.blocker] && !S.lifted.has(a.blocker)) repaintArrow(a.blocker);
-          kick();
-        }, 470);
-      }
-      const p = Math.max(0, Math.min(1, (a.t - a.forward - a.pause) / (a.dur - a.forward - a.pause)));
-      offset = a.reach * (a.loop ? 1 - easeInOut(p) : Math.pow(1 - p, 3));
+      if (!a.knocked) knock(a);
+      const p = Math.max(0, Math.min(1, (a.t - a.forward) / (a.dur - a.forward)));
+      offset = a.reach * Math.pow(1 - p, 3);
     }
     if (a.t >= a.dur) done = true;
   }
@@ -729,6 +736,121 @@ function stepAnim(a, dt) {
   a.mesh.geometry.dispose();
   a.mesh.geometry = ribbonGeometry(routeSlice(route, offset, offset + route.bodyLen));
   return false;
+}
+
+// ---------------------------------------------------------------------------
+// Yellow arrows: the camera follows them face by face. The arrow slides
+// steadily along a face, stops when its head reaches an edge, waits while
+// the shape turns to show the next face, then carries on. A blocked yellow
+// arrow is followed to whatever stopped it, and back again face by face.
+// If she touches the screen, the camera stops following and the arrow
+// finishes quickly.
+// ---------------------------------------------------------------------------
+
+const LOOP_TURN = 0.8; // seconds for each turn at an edge
+const loopSpeed = () => 6 + S.grid.N * 0.35; // cells per second
+
+// The places along a route where the head moves onto a new face, as
+// offsets (how far the arrow has slid), with the face directions before
+// and after the edge.
+function faceStops(route, from, to) {
+  const out = [];
+  route.pts.forEach((q, i) => {
+    if (!q.edge || i === 0 || i + 1 >= route.pts.length) return;
+    const off = route.cum[i] - route.bodyLen;
+    if (off > from + 1e-6 && off < to - 1e-6) out.push({ off, before: route.pts[i - 1].n, after: route.pts[i + 1].n });
+  });
+  return out;
+}
+
+// Where to aim when the arrow moves onto a face with direction n: between
+// that face and the one after it, so that the next edge needs no stop.
+function aimPast(n, nextStop, side) {
+  if (!nextStop) return n;
+  const m = nextStop[side];
+  return norm(add(n, m));
+}
+
+// A turn that brings the face with direction n (in the shape's own terms)
+// round to face her, or null if she can already see it well enough (within
+// about 60 degrees of facing her), so the arrow need not stop.
+function turnTowards(n, always = false) {
+  const w = new THREE.Vector3(...n).applyQuaternion(pivot.quaternion).normalize();
+  if (w.dot(FOLLOW_VIEW) > (always ? 0.995 : 0.5)) return null;
+  const to = new THREE.Quaternion().setFromUnitVectors(w, FOLLOW_VIEW).multiply(pivot.quaternion.clone());
+  return { from: pivot.quaternion.clone(), to, t: 0 };
+}
+
+function stepLoop(a, dt) {
+  const following = S.follow && S.follow.anim === a;
+  if (a.turn) {
+    if (!following) a.turn = null;
+    else {
+      a.turn.t += dt;
+      const p = Math.min(1, a.turn.t / LOOP_TURN);
+      pivot.quaternion.slerpQuaternions(a.turn.from, a.turn.to, easeInOut(p));
+      if (p >= 1) a.turn = null;
+      return;
+    }
+  }
+  const v = following ? loopSpeed() : 30;
+  const route = a.route;
+  if (a.type === 'fly') {
+    const exit = route.surfaceLen - route.bodyLen;
+    const end = route.cum[route.cum.length - 1] - route.bodyLen;
+    if (a.offset < exit) {
+      let next = a.offset + v * dt;
+      const stop = following && a.stops[0];
+      if (stop && next >= stop.off) {
+        next = stop.off;
+        a.stops.shift();
+        a.turn = turnTowards(aimPast(stop.after, a.stops[0], 'after'));
+      }
+      a.offset = next;
+    } else {
+      // Off the edge: speed away into the air.
+      a.away = (a.away || 0) + dt;
+      a.offset += (v + 60 * a.away) * dt;
+    }
+    if (a.offset >= end) a.done = true;
+    return;
+  }
+  // A blocked yellow arrow: forward, a short hold, then back.
+  if (a.phase === 'forward') {
+    let next = a.offset + v * dt;
+    const stop = following && a.stops[0];
+    if (stop && next >= stop.off) {
+      next = stop.off;
+      a.stops.shift();
+      a.turn = turnTowards(aimPast(stop.after, a.stops[0], 'after'));
+    }
+    if (next >= a.reach) {
+      next = a.reach;
+      a.phase = 'hold';
+      a.hold = 0;
+      knock(a);
+    }
+    a.offset = next;
+  } else if (a.phase === 'hold') {
+    a.hold += dt;
+    if (a.hold > 0.35) {
+      a.phase = 'back';
+      a.backStops = faceStops(route, 0, a.reach).reverse();
+    }
+  } else {
+    let next = a.offset - v * dt;
+    const stop = following && a.backStops[0];
+    if (stop && next <= stop.off) {
+      next = stop.off;
+      a.backStops.shift();
+      a.turn = turnTowards(aimPast(stop.before, a.backStops[0], 'before'));
+    }
+    if (next <= 0) {
+      next = 0;
+      a.done = true;
+    }
+    a.offset = next;
+  }
 }
 
 function easeInOut(p) {
@@ -747,29 +869,25 @@ function startFollow(anim) {
   S.follow = { anim, home: S.follow ? S.follow.home : pivot.quaternion.clone(), phase: 'follow', ret: null };
   S.turn = null;
   S.spin = { x: 0, y: 0 };
+  // First, turn to show the face the arrow starts on.
+  const head = S.board.arrows[anim.k].path.at(-1);
+  anim.turn = turnTowards(DIRS[S.grid.face[head]], true);
 }
 
-// Each frame: turn the shape so the arrow's head stays in view, then, once
-// the arrow has flown off (or slid back), turn back to where she was.
+// While following, the arrow's own animation does the turning (stepLoop).
+// Once the arrow has flown off (or slid back), turn back to where she was.
 function updateFollow(dt) {
   const f = S.follow;
   if (!f) return false;
   const a = f.anim;
   if (f.phase === 'follow') {
-    const headAt = a.offset + a.route.bodyLen;
-    if (!S.anims.includes(a) || (a.type === 'fly' && headAt > a.route.surfaceLen)) {
-      f.phase = 'return';
-    } else {
-      const { p, n } = pointAt(a.route, headAt);
-      const w = new THREE.Vector3(...norm(add(n, norm(p), 0.7))).applyQuaternion(pivot.quaternion);
-      const target = new THREE.Quaternion().setFromUnitVectors(w, FOLLOW_VIEW).multiply(pivot.quaternion.clone());
-      pivot.quaternion.slerp(target, 1 - Math.exp(-dt * 6));
-      return true;
-    }
+    const flownOff = a.type === 'fly' && a.offset + a.route.bodyLen > a.route.surfaceLen;
+    if (S.anims.includes(a) && !flownOff) return true;
+    f.phase = 'return';
   }
   if (!f.ret) f.ret = { from: pivot.quaternion.clone(), t: 0 };
   f.ret.t += dt;
-  const p = Math.min(1, f.ret.t / 0.9);
+  const p = Math.min(1, f.ret.t / 1.2);
   pivot.quaternion.slerpQuaternions(f.ret.from, f.home, easeInOut(p));
   if (p >= 1) S.follow = null;
   return true;
@@ -960,6 +1078,7 @@ function openSettings() {
   $('set-sound').checked = st.sound;
   $('set-haptics').checked = st.haptics;
   $('set-colors').checked = st.cubeColors;
+  $('dev-easy').checked = !!st.cubeEasy;
   $('version').textContent = `Version ${APP_VERSION}`;
   show($('settings'));
 }
@@ -1005,6 +1124,32 @@ async function devCopyBoard() {
   } catch (e) {
     $('dev-status').textContent = 'The board is in the box above. Select it and copy.';
   }
+}
+
+// Developer: switch the easy (untangled) levels on or off, and restart.
+function devToggleEasy(on) {
+  setSetting('cubeEasy', on);
+  progress.current = null;
+  save('cube', progress);
+  hide($('settings'));
+  startLevel(progress.level);
+}
+
+// Developer: clear every arrow except the yellow ones (or every arrow,
+// with all = true), instantly, so testing does not take all day.
+function devClearToYellow(all = false) {
+  if (document.activeElement) document.activeElement.blur();
+  for (;;) {
+    const free = freeArrows(S.board).filter((k) => (all || !S.board.arrows[k].loop) && !S.lifted.has(k));
+    if (!free.length) break;
+    for (const k of free) tapArrow(S.board, k);
+  }
+  repaintAll();
+  updateLabels();
+  if (isCleared(S.board)) onCleared();
+  saveProgress();
+  hide($('settings'));
+  kick();
 }
 
 function devGoToLevel() {
@@ -1074,6 +1219,9 @@ function init() {
   onClick($('dev-load'), devLoadBoard);
   onClick($('dev-copy'), devCopyBoard);
   onClick($('dev-go'), devGoToLevel);
+  onClick($('dev-clear'), () => devClearToYellow(false));
+  onClick($('dev-finish'), () => devClearToYellow(true));
+  $('dev-easy').addEventListener('change', (e) => devToggleEasy(e.target.checked));
 
   initFeedback({
     button: $('feedback-btn'),

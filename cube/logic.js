@@ -234,6 +234,7 @@ export function createBoard(def) {
     level: def.level,
     N: def.N,
     shape: def.shape || 'cube',
+    easy: !!def.easy,
     voxels: def.voxels,
     k: def.k,
     arrows: def.arrows.map((a) => ({ path: [...a.path], color: a.color, loop: !!a.loop, dir: headDir(grid, a.path) })),
@@ -373,7 +374,9 @@ function exposedFaces(voxels) {
   return n;
 }
 
-export function planLevel(level) {
+// easy: for testing only. Builds the level with no effort to tangle the
+// arrows (much easier, and a different board from the normal one).
+export function planLevel(level, { easy = false } = {}) {
   let N = 3;
   for (const [from, n] of SIZE_STEPS) if (level >= from) N = n;
   const plan = {
@@ -397,6 +400,13 @@ export function planLevel(level) {
     shortShare: level < 20 ? Infinity : 0.012,
     loops: level < LOOP_INTRO ? 0 : level === LOOP_INTRO ? 2 : loopCount(level),
   };
+  if (easy) {
+    plan.samples = 1;
+    plan.tangle = 0;
+    plan.edgeAllow = 1;
+    plan.shortShare = Infinity;
+    plan.easy = true;
+  }
   if (plan.shape !== 'cube') {
     plan.voxels = plan.shape === 'plus' ? SHAPES.plus() : SHAPES.stairs(level >= 60 ? 4 : 3);
     // Pick the cells per block face so the shape has about as many cells
@@ -404,7 +414,8 @@ export function planLevel(level) {
     plan.k = Math.max(2, Math.round(N * Math.sqrt(6 / exposedFaces(plan.voxels))));
     // Shapes get yellow arrows a little later than cubes, so she can
     // learn the inside-corner rule first.
-    plan.loops = level >= 25 ? plan.loops : 0;
+    // Level 25 always has one, so they first appear on a shape there.
+    plan.loops = level === 25 ? Math.max(1, plan.loops) : level >= 25 ? plan.loops : 0;
   }
   return plan;
 }
@@ -419,8 +430,8 @@ function loopCount(level) {
 // so each new arrow only needs a clear line ahead of it among the arrows
 // already placed. Arrows placed later may sit in earlier arrows' way, and
 // they leave first. Played forward, the board can always be cleared.
-export function generateLevel(level) {
-  const plan = planLevel(level);
+export function generateLevel(level, { easy = false } = {}) {
+  const plan = planLevel(level, { easy });
   const { N } = plan;
   const grid = plan.voxels ? makeSurface(plan.voxels, plan.k) : makeGrid(N);
   const rng = makeRng(`cube:${GEN_VERSION}:${level}`);
@@ -575,7 +586,7 @@ export function generateLevel(level) {
     const choices = ARROW_COLORS.map((_, i) => i).filter((i) => !near.has(i));
     a.color = choices.length ? rng.pick(choices) : rng.int(ARROW_COLORS.length);
   });
-  const def = { level, N, shape: plan.shape, arrows };
+  const def = { level, N, shape: plan.shape, arrows, easy: !!plan.easy };
   if (plan.voxels) {
     def.voxels = plan.voxels;
     def.k = plan.k;
@@ -728,6 +739,7 @@ export function serialize(board) {
     gen: GEN_VERSION,
     level: board.level,
     N: board.N,
+    ...(board.easy ? { easy: 1 } : {}),
     ...(board.voxels ? { shape: board.shape, voxels: board.voxels, k: board.k } : {}),
     arrows: board.arrows.map((a) => [a.color, a.loop ? 1 : 0, ...a.path]),
     removed: board.removed.map((r) => (r ? 1 : 0)).join(''),
@@ -772,7 +784,7 @@ export function deserialize(text) {
     }
     return { path, color: Math.abs(color) % ARROW_COLORS.length, loop: loop === 1 };
   });
-  const board = createBoard({ level: Number(d.level) || 0, N: d.N, arrows, ...(shape || {}) });
+  const board = createBoard({ level: Number(d.level) || 0, N: d.N, arrows, easy: d.easy === 1, ...(shape || {}) });
   board.gen = d.gen;
   const removedText = typeof d.removed === 'string' && d.removed.length === arrows.length ? d.removed : '';
   const redText = typeof d.red === 'string' && d.red.length === arrows.length ? d.red : '';
