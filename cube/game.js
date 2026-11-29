@@ -489,11 +489,22 @@ function beginBoard(def, board) {
   S.tutorial = def.level <= 2 && !S.loaded && remaining(board) === board.arrows.length;
   if (S.tutorial) showToast('Tap an arrow to send it off the cube. Drag to turn the cube.', 0);
   maybeShowIntro();
+  // A short "Hard level" banner when a hard level starts.
+  const banner = $('banner');
+  banner.classList.add('hidden');
+  if (board.hard && !S.loaded) {
+    void banner.offsetWidth; // restart the animation
+    banner.classList.remove('hidden');
+    clearTimeout(S.bannerTimer);
+    S.bannerTimer = setTimeout(() => banner.classList.add('hidden'), 2500);
+  }
   kick();
 }
 
 function updateLabels() {
-  $('level-label').textContent = S.loaded ? 'Loaded board' : `Level ${S.def.level}${S.board.easy ? ' (easy)' : ''}`;
+  const hard = S.board.hard && !S.loaded;
+  $('level-label').textContent = S.loaded ? 'Loaded board' : `Level ${S.def.level}${hard ? ' · Hard' : ''}${S.board.easy ? ' (easy)' : ''}`;
+  $('level-label').parentElement.classList.toggle('hard', !!hard);
   const left = remaining(S.board);
   $('arrows-left').textContent = left === 1 ? '1 arrow left' : `${left} arrows left`;
 }
@@ -1117,7 +1128,7 @@ function showWin() {
   if (!S.won) return;
   hideToast();
   $('win-title').textContent = CHEERS[Math.floor(Math.random() * CHEERS.length)];
-  $('win-sub').textContent = S.loaded ? 'Loaded board complete' : `Level ${S.def.level} complete`;
+  $('win-sub').textContent = S.loaded ? 'Loaded board complete' : S.board.hard ? `Hard level ${S.def.level} complete!` : `Level ${S.def.level} complete`;
   $('next-btn').textContent = S.loaded ? `Back to level ${progress.level}` : `Level ${progress.level}`;
   show($('win'));
   S.particles.confetti(S.width, S.height, 1, [...ARROW_COLORS, LOOP_COLOR]);

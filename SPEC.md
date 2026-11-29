@@ -114,6 +114,14 @@ These rules were decided from Geordie's screenshots of Rahel's game (November 28
 - **Developer tools for testing (hidden; tap the version number in Settings five times):** "Clear all but yellow" removes every other arrow instantly, "Finish level" clears the level, and an "Easy levels" switch builds untangled boards like before the difficulty change (the level number then shows "(easy)").
 - **Code:** `cube/logic.js` holds the rules, the surface grid for any block shape, and the generator. `cube/game.js` draws everything with three.js (vendored in `vendor/three/`, version r170), with every arrow as a 3D ribbon.
 
+### Difficulty cycle (decided November 30)
+
+- **Cycles of ten levels (decided by Geordie):** difficulty climbs through each cycle to a **Hard level** on every tenth level (10, 20, 30, ...), then drops back for the next cycle. Hard levels are labelled: the level pill turns red and reads "Level 30 · Hard", a short "Hard level" banner shows when it starts, and the win card says "Hard level 30 complete!".
+- **How it is controlled:** each level has a cap on how many arrows nothing blocks (`freeCap` in `cube/logic.js`). While building, every new arrow must block enough others to stay within the cap, so at any point of play only about that many arrows can be tapped. The cap is loose at the start of a cycle (about 4 times the hard level's cap) and tightens towards the hard level. Hard levels tighten over the whole game towards `HARD_PEAK`. There is no cap before level 10.
+- **Shapes (decided: either):** levels ending in 5 are shapes (alternating plus sign and stairs), and hard levels alternate between a cube (10, 30, 50, ...) and a shape (20, 40, 60, ...).
+- **Peak strength (TBD, being tested):** level 30 (cube) and level 40 (plus sign) have 3 arrows free at a time; level 50 (cube) has 2. Geordie is choosing between these. This is a temporary `PEAK_TEST` table in `cube/logic.js`; once he chooses, set `HARD_PEAK` and remove the table.
+- **Known limit:** boards from about level 100 (12×12 faces and up) cannot meet a cap of 3 while staying covered, so the generator loosens the cap when it gets stuck. Their hard levels have about 20 to 25 arrows free at the start (still the hardest point of their cycle), and they take up to about a second to build. Possible fixes: improve the board after building (re-point free arrows and re-check), and build in the background while she plays.
+
 ### Shapes (decided and built, November 29)
 
 - **Every 5th level is a shape** instead of a cube (decided by Geordie). The shapes alternate: levels 5, 15, 25 and so on are a **plus sign** (a centre block with an arm on each of its six sides), and levels 10, 20, 30 and so on are **stairs** (three steps two blocks deep, and four steps from level 60). More shapes can be added later in `SHAPES` in `cube/logic.js`.
@@ -173,6 +181,7 @@ Rahel needs an easy way to tell us what she doesn't like.
 
 ## Status
 
+- **November 30, 2026 (late):** cube levels come in cycles of ten with a labelled Hard level every tenth level; test levels 30, 40 and 50 for choosing the peak (version 0.4.0). Every cube board changed (cube `GEN_VERSION` 5).
 - **November 30, 2026 (night):** when a yellow arrow bumps into an arrow on a face she cannot see, the camera turns to show it (version 0.3.6).
 - **November 30, 2026 (evening):** the camera no longer moves as soon as a yellow arrow is tapped; it waits until the arrow reaches a face she cannot see (version 0.3.5).
 - **November 30, 2026 (later):** arrowheads now fold over edges instead of sticking out (version 0.3.4).

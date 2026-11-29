@@ -23,7 +23,7 @@
 import { makeRng } from '../shared/rng.js';
 
 // Bump only if you deliberately want every cube level to change.
-export const GEN_VERSION = 4;
+export const GEN_VERSION = 5;
 
 // Directions and face normals: 0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z.
 export const DIRS = [
@@ -235,6 +235,7 @@ export function createBoard(def) {
     N: def.N,
     shape: def.shape || 'cube',
     easy: !!def.easy,
+    hard: !!def.hard,
     voxels: def.voxels,
     k: def.k,
     arrows: def.arrows.map((a) => ({ path: [...a.path], color: a.color, loop: !!a.loop, dir: headDir(grid, a.path) })),
@@ -362,9 +363,46 @@ export const SHAPES = {
   },
 };
 
+// Levels come in cycles of ten. Difficulty climbs through each cycle to a
+// "Hard level" on every tenth level, then drops back for the next cycle.
+// Shapes appear on levels ending in 5 (alternating plus sign and stairs),
+// and on every other hard level (20 stairs, 40 plus sign, 60 stairs, ...),
+// so hard levels alternate between a cube and a shape.
 export function shapeFor(level) {
-  if (level < 5 || level % 5 !== 0) return 'cube';
-  return level % 10 === 5 ? 'plus' : 'stairs';
+  if (level < 5) return 'cube';
+  if (level % 10 === 5) return Math.floor(level / 10) % 2 === 0 ? 'plus' : 'stairs';
+  if (level % 10 === 0) {
+    const decade = level / 10;
+    if (decade % 2 === 1) return 'cube';
+    return (decade / 2) % 2 === 1 ? 'stairs' : 'plus';
+  }
+  return 'cube';
+}
+
+export function isHard(level) {
+  return level >= 10 && level % 10 === 0;
+}
+
+// On the hardest levels, how many arrows can be tapped at once (at most),
+// once the game is well under way. Earlier hard levels are gentler.
+export const HARD_PEAK = 3;
+// TEMPORARY, for Geordie to compare: these hard levels use a fixed cap.
+// Level 30 (cube) and 40 (shape) have 3 arrows free at once; level 50
+// (cube) has just 2. Remove once he has chosen.
+const PEAK_TEST = { 30: 3, 40: 3, 50: 2 };
+
+// The cap on how many arrows nothing blocks, for a level. While building,
+// every new arrow must block enough others to stay within it, so at any
+// point of play only about this many arrows can be tapped. It is loose at
+// the start of each cycle of ten and tightens towards the hard level, and
+// the hard levels tighten over the whole game towards HARD_PEAK.
+export function freeCap(level) {
+  if (level < 10) return Infinity;
+  const p = ((level - 1) % 10) + 1; // 1 to 10 within the cycle
+  const peak = HARD_PEAK + (8 - HARD_PEAK) * Math.exp(-level / 40);
+  if (p === 10) return PEAK_TEST[level] ?? Math.round(peak);
+  const loose = 1 + 3 * (1 - (p - 1) / 9); // 4 at the start of a cycle, 1.3 near the end
+  return Math.round(peak * loose);
 }
 
 function exposedFaces(voxels) {
@@ -399,12 +437,17 @@ export function planLevel(level, { easy = false } = {}) {
     // is covered by growing other arrows instead.
     shortShare: level < 20 ? Infinity : 0.012,
     loops: level < LOOP_INTRO ? 0 : level === LOOP_INTRO ? 2 : loopCount(level),
+    hard: isHard(level),
+    freeCap: freeCap(level),
   };
+  // Hard levels compare more candidates, to meet their tighter cap.
+  if (plan.hard) plan.samples = Math.max(plan.samples, 16);
   if (easy) {
     plan.samples = 1;
     plan.tangle = 0;
     plan.edgeAllow = 1;
     plan.shortShare = Infinity;
+    plan.freeCap = Infinity;
     plan.easy = true;
   }
   if (plan.shape !== 'cube') {
@@ -432,9 +475,27 @@ function loopCount(level) {
 // they leave first. Played forward, the board can always be cleared.
 export function generateLevel(level, { easy = false } = {}) {
   const plan = planLevel(level, { easy });
-  const { N } = plan;
-  const grid = plan.voxels ? makeSurface(plan.voxels, plan.k) : makeGrid(N);
-  const rng = makeRng(`cube:${GEN_VERSION}:${level}`);
+  const grid = plan.voxels ? makeSurface(plan.voxels, plan.k) : makeGrid(plan.N);
+  // First build strictly within the cap on free arrows. If that leaves too
+  // much of the surface empty (big boards with tight caps), build again,
+  // letting the cap loosen whenever building gets stuck.
+  // (Big boards never fit a tight cap, so they skip the strict attempt.)
+  const strict = plan.freeCap === Infinity || grid.count <= 1200;
+  let def = strict ? buildLevel(plan, grid, makeRng(`cube:${GEN_VERSION}:${level}`), Infinity) : null;
+  if (!def || (plan.freeCap !== Infinity && coverage(def, grid) < 0.82)) {
+    def = buildLevel(plan, grid, makeRng(`cube:${GEN_VERSION}:${level}:relaxed`), grid.count * 0.4);
+  }
+  return def;
+}
+
+function coverage(def, grid) {
+  let used = 0;
+  for (const a of def.arrows) used += a.path.length;
+  return used / grid.count;
+}
+
+function buildLevel(plan, grid, rng, slackAfter) {
+  const { level, N } = plan;
   const owner = new Int32Array(grid.count).fill(-1);
   // For each cell, the latest-placed arrow whose path ahead crosses it.
   // An arrow placed after that one leaves before it, so it may sit there.
@@ -487,6 +548,18 @@ export function generateLevel(level, { easy = false } = {}) {
   //  - a long clear line ahead (later arrows will likely land in it),
   //  - bending over an edge (harder to follow by eye),
   //  - and a penalty for pointing the same way as heads close by.
+  // How many arrows that nothing blocks yet a candidate would block.
+  let unblocked = 0;
+  // If no arrow can be placed within the cap for a while, the cap is
+  // loosened by one, so the surface still gets covered (big boards need
+  // this). It tightens again as soon as arrows can be placed.
+  let capSlack = 0;
+  let stuck = 0;
+  const countNewlyBlocked = (path) => {
+    const seen = new Set();
+    for (const c of path) for (const j of rayArrows[c]) if (!blocked[j]) seen.add(j);
+    return seen.size;
+  };
   const score = (path, ray, d) => {
     let inPaths = 0;
     let edges = 0;
@@ -541,6 +614,9 @@ export function generateLevel(level, { easy = false } = {}) {
         if (!loop && ray.length <= 1 && shortLeft <= 0) continue;
         const path = growBody(grid, owner, head, d, loop ? [] : ray, plan, rng);
         if (!path) continue;
+        // Keep the number of arrows that nothing blocks within the cap
+        // (loosened a little whenever building gets stuck; see below).
+        if (plan.freeCap !== Infinity && unblocked + 1 - countNewlyBlocked(path) > plan.freeCap + capSlack) continue;
         const value = plan.samples > 1 ? score(path, ray, d) : 0;
         if (!best || value > best.value) best = { path, ray, d, value };
         if (plan.samples === 1) break;
@@ -550,6 +626,7 @@ export function generateLevel(level, { easy = false } = {}) {
     if (best) {
       const k = arrows.length;
       arrows.push({ path: best.path, color: 0, loop });
+      unblocked += 1 - countNewlyBlocked(best.path);
       for (const c of best.path) for (const j of rayArrows[c]) blocked[j] = true;
       blocked.push(false);
       for (const c of best.ray) {
@@ -561,8 +638,18 @@ export function generateLevel(level, { easy = false } = {}) {
       headDirAt[best.path[best.path.length - 1]] = best.d;
       if (!loop && best.ray.length <= 1) shortLeft--;
       fails = 0;
+      stuck = 0;
+      if (capSlack > 0 && unblocked < plan.freeCap + capSlack - 1) capSlack--;
       pool = empties();
-    } else fails++;
+    } else {
+      fails++;
+      // Loosening never resets the give-up counter, and has a ceiling, so
+      // building always ends.
+      if (plan.freeCap !== Infinity && ++stuck >= slackAfter && pool.length > grid.count * 0.12 && capSlack < plan.freeCap * 4 + 8) {
+        capSlack++;
+        stuck = 0;
+      }
+    }
   }
   fillGaps(grid, arrows, owner, crossedBy, plan, rng);
   const early = plan.samples > 1 ? fillLast(grid, arrows, owner, plan, rng) : [];
@@ -586,7 +673,7 @@ export function generateLevel(level, { easy = false } = {}) {
     const choices = ARROW_COLORS.map((_, i) => i).filter((i) => !near.has(i));
     a.color = choices.length ? rng.pick(choices) : rng.int(ARROW_COLORS.length);
   });
-  const def = { level, N, shape: plan.shape, arrows, easy: !!plan.easy };
+  const def = { level, N, shape: plan.shape, arrows, easy: !!plan.easy, hard: !!plan.hard && !plan.easy };
   if (plan.voxels) {
     def.voxels = plan.voxels;
     def.k = plan.k;
@@ -656,6 +743,8 @@ function fillLast(grid, arrows, owner, plan, rng) {
       if (!ray) continue;
       const blockedAhead = ray.some((c) => owner[c] >= 0);
       if (!blockedAhead && ray.length < 2) continue;
+      // With a cap on free arrows, these last arrows must start blocked.
+      if (!blockedAhead && plan.freeCap !== Infinity) continue;
       const path = growBody(grid, mask, head, d, ray, plan, rng);
       if (!path) continue;
       const value = (blockedAhead ? 10 : 0) + path.length + rng.next();
@@ -740,6 +829,7 @@ export function serialize(board) {
     level: board.level,
     N: board.N,
     ...(board.easy ? { easy: 1 } : {}),
+    ...(board.hard ? { hard: 1 } : {}),
     ...(board.voxels ? { shape: board.shape, voxels: board.voxels, k: board.k } : {}),
     arrows: board.arrows.map((a) => [a.color, a.loop ? 1 : 0, ...a.path]),
     removed: board.removed.map((r) => (r ? 1 : 0)).join(''),
@@ -784,7 +874,7 @@ export function deserialize(text) {
     }
     return { path, color: Math.abs(color) % ARROW_COLORS.length, loop: loop === 1 };
   });
-  const board = createBoard({ level: Number(d.level) || 0, N: d.N, arrows, easy: d.easy === 1, ...(shape || {}) });
+  const board = createBoard({ level: Number(d.level) || 0, N: d.N, arrows, easy: d.easy === 1, hard: d.hard === 1, ...(shape || {}) });
   board.gen = d.gen;
   const removedText = typeof d.removed === 'string' && d.removed.length === arrows.length ? d.removed : '';
   const redText = typeof d.red === 'string' && d.red.length === arrows.length ? d.red : '';
