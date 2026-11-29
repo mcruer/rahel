@@ -1,0 +1,233 @@
+// Rewards for the wheel: picking something to show from each category.
+//
+// Built-in stories live in stories.js. Everything else comes from Geordie's
+// Google Drive folder (see rewards-config.js). The folder's address is kept
+// scrambled with a passphrase, which is typed in once on Rahel's phone.
+//
+// Nothing repeats until everything in a category has been seen.
+
+import { REWARDS } from './rewards-config.js';
+import { STORIES } from './stories.js';
+import { load, save } from './storage.js';
+
+export const CATEGORIES = {
+  family: { label: 'Family photo', folder: 'family', kind: 'image' },
+  cats: { label: 'Cat photo', folder: 'cats', kind: 'image' },
+  strange: { label: 'Strange photo', folder: 'strange', kind: 'image' },
+  yucky: { label: 'Yucky stuff', folder: 'yucky', kind: 'image' },
+  affirmation: { label: 'Affirmation', sheet: 'affirmations', kind: 'text' },
+  weird: { label: 'Weird stuff', sheet: 'stories', kind: 'text' },
+};
+
+const EMPTY = {
+  family: 'No family photos have been added yet. Geordie owes you one.',
+  cats: 'No cat photos yet. Picture the fluffiest cat you can. That one.',
+  strange: 'No strange photos yet. The strangeness is still loading.',
+  yucky: 'No yucky photos yet. You got lucky this time.',
+  affirmation: 'Geordie hasn’t written these yet. In the meantime: you are doing great.',
+};
+
+// ---------------------------------------------------------------------------
+// Scrambling the folder address with a passphrase (AES-GCM, with the key
+// made from the passphrase by PBKDF2). Uses the encryption built into Safari.
+// ---------------------------------------------------------------------------
+
+const enc = new TextEncoder();
+const b64 = (bytes) => btoa(String.fromCharCode(...bytes));
+const unb64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+
+async function keyFrom(passphrase, salt) {
+  const base = await crypto.subtle.importKey('raw', enc.encode(passphrase.trim().toLowerCase()), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 150000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, [
+    'encrypt',
+    'decrypt',
+  ]);
+}
+
+// Passphrases ignore capitals and surrounding spaces, so typing on a phone
+// is forgiving.
+export async function scramble(text, passphrase) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await keyFrom(passphrase, salt);
+  const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(text)));
+  return b64(new Uint8Array([...salt, ...iv, ...data]));
+}
+
+export async function unscramble(blob, passphrase) {
+  const bytes = unb64(blob);
+  const key = await keyFrom(passphrase, bytes.slice(0, 16));
+  const data = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(16, 28) }, key, bytes.slice(28));
+  return new TextDecoder().decode(data);
+}
+
+// The folder id from a share link (or the id itself).
+export function folderIdFrom(link) {
+  const m = String(link).match(/folders\/([\w-]{10,})/) || String(link).match(/[?&]id=([\w-]{10,})/);
+  return m ? m[1] : String(link).trim();
+}
+
+export function isConfigured() {
+  return !!REWARDS.root && !!REWARDS.apiKey && !REWARDS.apiKey.startsWith('PASTE');
+}
+
+export function isUnlocked() {
+  return !!load('rewards.root', '');
+}
+
+// Tries a passphrase. Returns true and remembers the folder if it works.
+export async function unlock(passphrase) {
+  try {
+    const id = await unscramble(REWARDS.root, passphrase);
+    save('rewards.root', id);
+    save('rewards.lists', {});
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Reading the Drive folder
+// ---------------------------------------------------------------------------
+
+const API = 'https://www.googleapis.com/drive/v3/files';
+const LIST_TTL = 6 * 60 * 60 * 1000; // refresh the lists every six hours
+
+async function listFolder(id) {
+  const q = encodeURIComponent(`'${id}' in parents and trashed = false`);
+  const url = `${API}?q=${q}&fields=files(id,name,mimeType)&pageSize=1000&key=${REWARDS.apiKey}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Drive said ${res.status}`);
+  return (await res.json()).files || [];
+}
+
+async function readSheet(id) {
+  const res = await fetch(`${API}/${id}/export?mimeType=text%2Fcsv&key=${REWARDS.apiKey}`);
+  if (!res.ok) throw new Error(`Drive said ${res.status}`);
+  return parseCsv(await res.text());
+}
+
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') {
+      row.push(cell);
+      cell = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
+    } else cell += ch;
+  }
+  if (cell || row.length) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows.filter((r) => r.some((c) => c.trim()));
+}
+
+// Everything available in Drive, by category, kept for six hours (and used
+// as is when offline).
+async function driveLists(force = false) {
+  const root = load('rewards.root', '');
+  if (!root || !isConfigured()) return null;
+  const cached = load('rewards.lists', {});
+  if (!force && cached.at && Date.now() - cached.at < LIST_TTL) return cached.lists;
+  try {
+    const top = await listFolder(root);
+    const byName = new Map(top.map((f) => [f.name.trim().toLowerCase(), f]));
+    const lists = {};
+    for (const [key, cat] of Object.entries(CATEGORIES)) {
+      if (cat.folder) {
+        const f = byName.get(cat.folder);
+        lists[key] = f ? (await listFolder(f.id)).filter((x) => x.mimeType.startsWith('image/')).map((x) => ({ id: x.id, name: x.name })) : [];
+      } else {
+        const f = byName.get(cat.sheet);
+        const rows = f ? await readSheet(f.id) : [];
+        lists[key] =
+          cat.sheet === 'stories'
+            ? rows.filter((r) => r[0] && r[1]).map((r) => ({ title: r[0].trim(), body: r[1].trim() }))
+            : rows.filter((r) => r[0]).map((r) => ({ body: r[0].trim() }));
+      }
+    }
+    save('rewards.lists', { at: Date.now(), lists });
+    return lists;
+  } catch (e) {
+    return cached.lists || null;
+  }
+}
+
+// For the developer tools: what Drive has in each category, or the error.
+export async function checkDrive() {
+  if (!isConfigured()) return 'Not set up yet: rewards-config.js needs the API key and the scrambled folder link.';
+  if (!isUnlocked()) return 'Locked: enter the passphrase first.';
+  try {
+    const lists = await driveLists(true);
+    if (!lists) return 'Could not read the folder.';
+    return Object.entries(lists)
+      .map(([k, v]) => `${CATEGORIES[k].label}: ${v.length}`)
+      .join(', ');
+  } catch (e) {
+    return `Problem: ${e.message}`;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Picking a reward
+// ---------------------------------------------------------------------------
+
+// A shuffled pile per category: nothing repeats until all have been seen.
+function draw(category, items, keyOf) {
+  if (!items.length) return null;
+  const seen = load('rewards.seen', {});
+  const done = new Set(seen[category] || []);
+  let fresh = items.filter((x) => !done.has(keyOf(x)));
+  if (!fresh.length) {
+    done.clear();
+    fresh = items;
+  }
+  const pick = fresh[Math.floor(Math.random() * fresh.length)];
+  done.add(keyOf(pick));
+  seen[category] = [...done];
+  save('rewards.seen', seen);
+  return pick;
+}
+
+// Returns { kind: 'image', url, label } or { kind: 'text', title, body,
+// label } or { kind: 'empty', body, label } or { kind: 'locked', label }.
+export async function pickReward(category) {
+  const cat = CATEGORIES[category];
+  // Until the passphrase has been entered, Geordie's content is locked
+  // (built-in weird stories still work).
+  if (category !== 'weird' && isConfigured() && !isUnlocked()) return { kind: 'locked', label: cat.label };
+  const lists = await driveLists();
+  if (cat.kind === 'image') {
+    const pick = draw(category, (lists && lists[category]) || [], (x) => x.id);
+    if (!pick) return { kind: 'empty', body: EMPTY[category], label: cat.label };
+    // Drive's thumbnail address works in an image tag for shared files,
+    // without the API key.
+    return { kind: 'image', url: `https://drive.google.com/thumbnail?id=${pick.id}&sz=w1600`, label: cat.label };
+  }
+  if (category === 'weird') {
+    const all = [...STORIES, ...((lists && lists.weird) || [])];
+    const pick = draw(category, all, (x) => x.title);
+    return { kind: 'text', title: pick.title, body: pick.body, label: cat.label };
+  }
+  const pick = draw(category, (lists && lists[category]) || [], (x) => x.body);
+  if (!pick) return { kind: 'empty', body: EMPTY[category], label: cat.label };
+  return { kind: 'text', title: '', body: pick.body, label: cat.label };
+}

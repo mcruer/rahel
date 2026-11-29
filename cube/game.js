@@ -34,6 +34,9 @@ import { haptic } from '../shared/haptics.js';
 import { APP_VERSION } from '../shared/version.js';
 import { initFeedback } from '../shared/feedback.js';
 import { registerSW, reloadIfUpdatePending } from '../shared/pwa.js';
+import { spinWheel } from '../shared/wheel.js';
+import { scramble, folderIdFrom, checkDrive } from '../shared/rewards.js';
+import { HEARTS, readLives, loseLife, gainLife, spinsLeft, useDailySpin, msToNextLife, formatWait, refillAll } from './lives.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('cube-canvas');
@@ -552,6 +555,7 @@ function beginBoard(def, board) {
   S.tutorial = def.level <= 2 && !S.loaded && remaining(board) === board.arrows.length;
   if (S.tutorial) showToast('Tap an arrow to send it off the cube. Drag to turn the cube.', 0);
   maybeShowIntro();
+  if (!S.loaded && readLives().lives <= 0) showOutOfLives();
   // A short "Hard level" banner when a hard level starts.
   const banner = $('banner');
   banner.classList.add('hidden');
@@ -569,7 +573,10 @@ function updateLabels() {
   $('level-label').textContent = S.loaded ? 'Loaded board' : `Level ${S.def.level}${hard ? ' · Hard' : ''}${S.board.easy ? ' (easy)' : ''}`;
   $('level-label').parentElement.classList.toggle('hard', !!hard);
   const left = remaining(S.board);
-  $('arrows-left').textContent = left === 1 ? '1 arrow left' : `${left} arrows left`;
+  const hearts = Math.max(0, HEARTS - (S.board.lost || 0));
+  $('arrows-left').innerHTML = `${left === 1 ? '1 arrow left' : `${left} arrows left`}${
+    S.loaded ? '' : ` <span class="hearts">${'\u2665'.repeat(hearts)}<span class="lost">${'\u2665'.repeat(HEARTS - hearts)}</span></span>`
+  }`;
 }
 
 // One-time explanation cards for new things.
@@ -724,6 +731,7 @@ function pickArrow(x, y) {
 
 function onTap(x, y) {
   if (S.won || !S.board || !surfaceMesh) return;
+  if (!S.loaded && S.board.lost >= HEARTS) return; // out of hearts: the card decides
   const k = pickArrow(x, y);
   if (k < 0 || S.lifted.has(k)) return;
   const res = tapArrow(S.board, k);
@@ -745,6 +753,11 @@ function onTap(x, y) {
     if (isCleared(S.board)) onCleared();
   } else {
     haptic('double');
+    // Every blocked tap costs a heart.
+    if (!S.loaded) {
+      S.board.lost = (S.board.lost || 0) + 1;
+      updateLabels();
+    }
     // Slide forward until the head touches the arrow in the way.
     const ahead = cellsToPoints(res.ray.slice(0, res.distance), S.board.arrows[k].path.at(-1));
     let reach = 0;
@@ -1084,6 +1097,13 @@ function update(dt) {
   if (S.won && !S.anims.length && !S.winTimer && $('win').classList.contains('hidden')) {
     S.winTimer = setTimeout(showWin, 200);
   }
+  if (S.board && !S.loaded && !S.won && S.board.lost >= HEARTS && !S.anims.length && !S.follow && !anyOverlayOpen() && !S.heartsPending) {
+    S.heartsPending = true;
+    setTimeout(() => {
+      S.heartsPending = false;
+      showOutOfHearts();
+    }, 350);
+  }
   return busy;
 }
 
@@ -1100,15 +1120,96 @@ function drawFx() {
 function doRestart() {
   if (S.won || !S.board) return;
   if (remaining(S.board) === S.board.arrows.length && !S.board.mistakes) return;
+  // Once a heart has been lost, starting over costs a life (otherwise
+  // Restart would be a free way round running out of hearts).
+  const costs = !S.loaded && ((S.board.lost || 0) > 0 || S.board.continued);
   const now = performance.now();
   if (now - S.restartArmed > 2500) {
     S.restartArmed = now;
-    showToast('Tap Restart again to start this level over.', 2500);
+    showToast(costs ? 'Starting over uses a life. Tap Restart again to start over.' : 'Tap Restart again to start this level over.', 2500);
     return;
   }
   S.restartArmed = -1e9;
   hideToast();
+  if (costs) {
+    failLevel();
+    return;
+  }
   beginBoard(S.def, createBoard(S.def));
+}
+
+// ---------------------------------------------------------------------------
+// Hearts and lives
+// ---------------------------------------------------------------------------
+
+// Out of hearts: spin the wheel to keep going (once per level), or start
+// the level again, which uses a life.
+function showOutOfHearts() {
+  if (!S.board || S.board.lost < HEARTS || anyOverlayOpen() || S.anims.length) return;
+  const lives = readLives().lives;
+  const canSpin = !S.board.continued;
+  $('nohearts-text').textContent = canSpin
+    ? `Spin the wheel to keep going with this board, or start the level again, which uses one of your ${lives} ${lives === 1 ? 'life' : 'lives'}.`
+    : `You have already used the wheel on this level. Starting again uses one of your ${lives} ${lives === 1 ? 'life' : 'lives'}.`;
+  $('nohearts-spin').classList.toggle('hidden', !canSpin);
+  sfx.bump();
+  show($('nohearts'));
+}
+
+async function continueWithWheel() {
+  hide($('nohearts'));
+  await spinWheel({ title: 'Spin to keep going', sub: 'Whatever you land on, you get your hearts back afterwards.' });
+  S.board.continued = true;
+  S.board.lost = 0;
+  updateLabels();
+  saveProgress();
+  kick();
+}
+
+// The level is lost: it uses a life, and starts again if there is one left.
+function failLevel() {
+  hide($('nohearts'));
+  const p = loseLife();
+  progress.current = null;
+  save('cube', progress);
+  if (p.lives <= 0) {
+    beginBoard(S.def, createBoard(S.def));
+    showOutOfLives();
+  } else {
+    beginBoard(S.def, createBoard(S.def));
+    showToast(`Starting again. ${p.lives} ${p.lives === 1 ? 'life' : 'lives'} left.`, 2500);
+  }
+}
+
+// Out of lives: wait for one to come back, or spin for one (3 a day).
+let livesTimer = null;
+function showOutOfLives() {
+  const update = () => {
+    const p = readLives();
+    if (p.lives > 0) {
+      clearInterval(livesTimer);
+      hide($('nolives'));
+      return;
+    }
+    $('nolives-timer').textContent = formatWait(msToNextLife(p));
+    const spins = spinsLeft(p);
+    $('nolives-spin').textContent = spins ? `Spin the wheel for a life (${spins} left today)` : 'No more spins today';
+    $('nolives-spin').disabled = !spins;
+  };
+  clearInterval(livesTimer);
+  livesTimer = setInterval(update, 1000);
+  update();
+  if (readLives().lives <= 0) show($('nolives'));
+}
+
+async function spinForLife() {
+  if (!spinsLeft()) return;
+  useDailySpin();
+  hide($('nolives'));
+  await spinWheel({ title: 'Spin for a life', sub: 'Whatever you land on, you get a life afterwards.' });
+  gainLife();
+  clearInterval(livesTimer);
+  showToast('You got a life back!', 2000);
 }
 
 // Highlights an arrow that can leave right now. It prefers one that is
@@ -1183,7 +1284,7 @@ function hide(el) {
   el.classList.add('hidden');
 }
 function anyOverlayOpen() {
-  return document.querySelector('.overlay:not(.hidden), .sheet-backdrop:not(.hidden)') !== null;
+  return document.querySelector('.overlay:not(.hidden), .sheet-backdrop:not(.hidden), .wheel-overlay:not(.hidden)') !== null;
 }
 
 function showWin() {
@@ -1265,6 +1366,34 @@ function devToggleEasy(on) {
   save('cube', progress);
   hide($('settings'));
   startLevel(progress.level);
+}
+
+// Developer: refill lives, spins and hearts.
+function devRefill() {
+  refillAll();
+  if (S.board) {
+    S.board.lost = 0;
+    S.board.continued = false;
+    updateLabels();
+    saveProgress();
+  }
+  hide($('nolives'));
+  hide($('nohearts'));
+  $('dev-status').textContent = 'Lives, spins and hearts refilled.';
+}
+
+// Developer: scramble the Drive folder link with the passphrase, for
+// rewards-config.js. The result is shown in the board box above to copy.
+async function devScramble() {
+  const link = $('dev-link').value.trim();
+  const pass = $('dev-pass').value;
+  if (!link || !pass) {
+    $('dev-status').textContent = 'Fill in the folder link and the passphrase first.';
+    return;
+  }
+  const text = await scramble(folderIdFrom(link), pass);
+  $('dev-input').value = text;
+  $('dev-status').textContent = 'Scrambled. Copy the text in the box above and send it to Claude.';
 }
 
 // Developer: clear every arrow except the yellow ones (or every arrow,
@@ -1352,6 +1481,19 @@ function init() {
   onClick($('dev-copy'), devCopyBoard);
   onClick($('dev-go'), devGoToLevel);
   onClick($('dev-clear'), () => devClearToYellow(false));
+  onClick($('dev-refill'), devRefill);
+  onClick($('dev-wheel'), () => {
+    hide($('settings'));
+    spinWheel({ title: 'Test spin', sub: 'For testing: nothing is used up.' });
+  });
+  onClick($('dev-scramble'), devScramble);
+  onClick($('dev-drive'), async () => {
+    $('dev-status').textContent = 'Checking\u2026';
+    $('dev-status').textContent = await checkDrive();
+  });
+  onClick($('nohearts-spin'), continueWithWheel);
+  onClick($('nohearts-retry'), failLevel);
+  onClick($('nolives-spin'), spinForLife);
   onClick($('dev-finish'), () => devClearToYellow(true));
   $('dev-easy').addEventListener('change', (e) => devToggleEasy(e.target.checked));
 

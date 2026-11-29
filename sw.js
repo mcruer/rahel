@@ -2,7 +2,7 @@
 // works offline. When VERSION changes, the phone downloads the new files and
 // throws away the old copy. Bump VERSION (and APP_VERSION in
 // shared/version.js) on every release, or Rahel will keep the old version.
-const VERSION = '0.4.1';
+const VERSION = '0.5.0';
 const CACHE = `rahel-${VERSION}`;
 
 // Every file the app needs. tests/check.mjs fails if a file is missing here.
@@ -21,11 +21,15 @@ const ASSETS = [
   'shared/feedback-config.js',
   'shared/haptics.js',
   'shared/pwa.js',
+  'shared/rewards.js',
+  'shared/rewards-config.js',
   'shared/rng.js',
   'shared/settings.js',
   'shared/sound.js',
   'shared/storage.js',
+  'shared/stories.js',
   'shared/version.js',
+  'shared/wheel.js',
   'water/',
   'water/index.html',
   'water/water.css',
@@ -36,6 +40,7 @@ const ASSETS = [
   'cube/index.html',
   'cube/cube.css',
   'cube/game.js',
+  'cube/lives.js',
   'cube/logic.js',
   'cube/worker.js',
   'vendor/three/three.module.min.js',

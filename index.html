@@ -196,13 +196,16 @@
       import { APP_VERSION } from './shared/version.js';
       import { initFeedback } from './shared/feedback.js';
       import { registerSW } from './shared/pwa.js';
+      import { readLives, msToNextLife, formatWait, MAX_LIVES } from './cube/lives.js';
 
       const water = load('water', {});
       const level = Number.isInteger(water.level) && water.level > 0 ? water.level : 1;
       document.getElementById('water-level').textContent = `Level ${level}`;
       const cube = load('cube', {});
       const cubeLevel = Number.isInteger(cube.level) && cube.level > 0 ? cube.level : 1;
-      document.getElementById('cube-level').textContent = `Level ${cubeLevel}`;
+      const lives = readLives();
+      const wait = lives.lives < MAX_LIVES ? ` (next in ${formatWait(msToNextLife(lives))})` : '';
+      document.getElementById('cube-level').innerHTML = `Level ${cubeLevel} \u00b7 <span style="color:#ff5c7a">\u2665</span> ${lives.lives}${wait}`;
       document.getElementById('version').textContent = `Version ${APP_VERSION}`;
       initFeedback({
         button: document.getElementById('feedback-btn'),

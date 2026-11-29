@@ -98,3 +98,31 @@
     opacity: 0;
   }
 }
+
+/* Hearts next to the arrow count, and the out-of-hearts/lives cards. */
+.hearts {
+  color: #ff5c7a;
+  letter-spacing: 1px;
+}
+.hearts .lost {
+  color: rgba(255, 255, 255, 0.25);
+}
+.card-emoji {
+  font-size: 44px;
+  line-height: 1;
+}
+.card .card-second {
+  width: 100%;
+  margin-top: 10px;
+  text-decoration: none;
+}
+.dev-sub {
+  margin: 16px 0 6px !important;
+}
+.dev-wide {
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  margin-top: 8px;
+  padding: 0 12px;
+}

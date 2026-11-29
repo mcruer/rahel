@@ -124,6 +124,25 @@ These rules were decided from Geordie's screenshots of Rahel's game (November 28
 - **Where it stands (measured):** small and medium hard levels meet the cap (level 30: 3 free at the start, about 2 to 3 while playing; level 50: 2 and about 2). Big boards still cannot fully: level 100 has 7 free at the start and about 3 while playing; level 210 has 15 at the start and about 4 while playing (it was 23 and 12). The stubborn free arrows on big boards are long "keystone" arrows that many others wait on; re-routing them would be the next step.
 - **Background building:** levels are built by a background worker (`cube/worker.js`), so the screen never freezes, and the next level is built while she plays (a big level then appears in about 0.2 seconds). If building takes more than a moment, a "Building the level…" message shows. If the worker cannot run, levels are built directly.
 
+### Lives and the reward wheel (decided and built, December 1)
+
+Geordie wants real friction, in the style of games like this (some frustration, and a reason to stop at night). Standard model, decided:
+
+- **Hearts:** 3 per level, shown next to the arrow count. Every blocked tap costs a heart. Running out shows an "Out of hearts" card: spin the wheel to keep going (once per level; the board is kept and the hearts refill), or start again, which uses a life.
+- **Lives:** 5. One comes back every 30 minutes, even while the app is closed. Restarting a level after losing a heart also uses a life (so Restart is not a free way round). The home screen shows lives and the time to the next one.
+- **Out of lives:** a screen with a countdown to the next life, a button to spin the wheel for a life (up to 3 times a day), and links to Water Sort and Home. Water Sort has no lives.
+- **The wheel** (`shared/wheel.js`): 8 equal slices, so the odds she sees are the real odds: family photo (2), weird stuff (2), cat photo, strange AI-ified photo, affirmation, and yucky stuff (1 in 8). The slice is chosen fairly first and the spin is aimed at it. Ticks as it passes each slice, a chime on a prize, and on "yucky stuff" a womp-womp and deflating whistle of our own (not the TV show's sound or name), with a shake. After the reward shows, Continue unlocks after a short countdown (4 seconds for photos, 2 for text). Nothing repeats until everything in a category has been seen.
+- **Content** (`shared/rewards.js`): weird stories are built in (`shared/stories.js`, our own retellings of well-documented strange, gross, morbid or wacky things), so the wheel always works offline. Everything else comes from Geordie's Google Drive (decided: an exception to the "no network requests" rule): one main folder, shared as "anyone with the link can view", containing folders Family, Cats, Strange and Yucky (photos) and Google Sheets Affirmations (column A) and Stories (title in A, story in B). New files appear in the game within about six hours, with no app update. Until it is set up, the photo and affirmation slices show a friendly "nothing here yet" message.
+- **Privacy (decided):** the repository is public, so the main folder's address is stored scrambled with a passphrase (AES-GCM, key from PBKDF2), in `shared/rewards-config.js`. The first time a photo or affirmation is won, the game asks for "the secret word" once and remembers it. The API key is public but restricted to this site and to the Drive API.
+- **Developer tools** (tap the version number in Settings five times): Refill lives, Test the wheel, Scramble folder link, Check Drive.
+
+**Setting up the rewards (for Geordie):**
+1. In Google Drive, make a folder (for example "Rahel rewards"). Inside it, make folders named Family, Cats, Strange and Yucky, and two Google Sheets named Affirmations and Stories.
+2. Share the main folder: General access, "Anyone with the link", Viewer. Copy its link.
+3. Make an API key: at console.cloud.google.com, create a project; in "APIs & Services", open Library and enable "Google Drive API"; in Credentials, choose "Create credentials", then "API key". Edit the key: under application restrictions choose "Websites" and add `https://mcruer.github.io/*`; under API restrictions choose "Restrict key" and tick "Google Drive API". Save.
+4. In the game, open the developer tools, paste the folder link, choose a passphrase, and tap "Scramble folder link". Send Claude the scrambled text and the API key, to put in `shared/rewards-config.js`.
+5. On Rahel's phone, enter the passphrase the first time the wheel asks for it ("Test the wheel" in the developer tools is a good way to do this).
+
 ### Shapes (decided and built, November 29)
 
 - **Every 5th level is a shape** instead of a cube (decided by Geordie). The shapes alternate: levels 5, 15, 25 and so on are a **plus sign** (a centre block with an arm on each of its six sides), and levels 10, 20, 30 and so on are **stairs** (three steps two blocks deep, and four steps from level 60). More shapes can be added later in `SHAPES` in `cube/logic.js`.
@@ -172,7 +191,7 @@ Rahel needs an easy way to tell us what she doesn't like.
 
 - No ads, analytics, tracking, coins, purchases, or third-party scripts.
 - Do not copy art, names, sounds, or other assets from the original games. Make our own.
-- Do not use any external network requests other than the feedback submission.
+- Do not use any external network requests other than the feedback submission and (decided December 1) reading the reward wheel's content from Geordie's Google Drive.
 
 ## Working conventions for Claude Code sessions
 
@@ -183,6 +202,7 @@ Rahel needs an easy way to tell us what she doesn't like.
 
 ## Status
 
+- **December 1, 2026 (later):** hearts, lives and the reward wheel in Arrow Cube, with built-in weird stories and Google Drive content (version 0.5.0).
 - **December 1, 2026:** big cube levels are much tighter (boards are tightened after building), and levels are built in the background so there is no pause (version 0.4.1). Every capped cube board changed.
 - **November 30, 2026 (late):** cube levels come in cycles of ten with a labelled Hard level every tenth level; test levels 30, 40 and 50 for choosing the peak (version 0.4.0). Every cube board changed (cube `GEN_VERSION` 5).
 - **November 30, 2026 (night):** when a yellow arrow bumps into an arrow on a face she cannot see, the camera turns to show it (version 0.3.6).

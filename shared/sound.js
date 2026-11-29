@@ -121,6 +121,22 @@ export const sfx = {
       tone({ freq: f, to: f * 1.9, dur: 0.16, vol: 0.09, type: 'triangle' });
     });
   },
+  // Reward wheel: a click as the pointer passes each slice.
+  tick: () => play(() => tone({ freq: 1800, to: 1200, dur: 0.03, vol: 0.08, type: 'square' })),
+  // Reward wheel: landing on something nice.
+  prize: () =>
+    play(() => {
+      [659, 880, 1109, 1319].forEach((f, i) => tone({ freq: f, dur: 0.4, vol: 0.12, type: 'triangle', at: i * 0.08 }));
+    }),
+  // Reward wheel: landing on "yucky stuff". A sad trombone-ish slide down,
+  // then a deflating whistle. (Our own sound, made from scratch.)
+  womp: () =>
+    play(() => {
+      const notes = [392, 370, 349];
+      notes.forEach((f, i) => tone({ freq: f, to: f * 0.97, dur: 0.38, vol: 0.16, type: 'sawtooth', at: i * 0.42, attack: 0.03 }));
+      tone({ freq: 330, to: 196, dur: 1.1, vol: 0.16, type: 'sawtooth', at: 1.26, attack: 0.03 });
+      noise({ dur: 0.9, vol: 0.08, freq: 2400, to: 300, q: 4, at: 1.4 });
+    }),
   // Arrow cube: a block knocks into another one.
   knock: () =>
     play(() => {

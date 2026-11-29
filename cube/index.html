@@ -69,6 +69,27 @@
       </div>
     </div>
 
+    <div class="overlay hidden" id="nohearts">
+      <div class="card">
+        <div class="card-emoji">💔</div>
+        <h2>Out of hearts</h2>
+        <p id="nohearts-text"></p>
+        <button class="primary-btn" id="nohearts-spin">Spin the wheel to keep going</button>
+        <button class="secondary-btn card-second" id="nohearts-retry">Start again (uses a life)</button>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="nolives">
+      <div class="card">
+        <div class="card-emoji">⏳</div>
+        <h2>Out of lives</h2>
+        <p>Your next life comes back in <strong id="nolives-timer">30:00</strong>.</p>
+        <button class="primary-btn" id="nolives-spin">Spin the wheel for a life</button>
+        <a class="secondary-btn card-second" href="../water/index.html">Play Water Sort meanwhile</a>
+        <a class="secondary-btn card-second" href="../index.html">Home</a>
+      </div>
+    </div>
+
     <div class="sheet-backdrop hidden" id="settings">
       <div class="sheet" role="dialog" aria-labelledby="settings-title">
         <h2 id="settings-title">Settings</h2>
@@ -90,6 +111,17 @@
           <div class="dev-row">
             <button class="secondary-btn" id="dev-clear">Clear all but yellow</button>
             <button class="secondary-btn" id="dev-finish">Finish level</button>
+          </div>
+          <div class="dev-row">
+            <button class="secondary-btn" id="dev-refill">Refill lives</button>
+            <button class="secondary-btn" id="dev-wheel">Test the wheel</button>
+          </div>
+          <h3 class="dev-sub">Reward photos (Google Drive)</h3>
+          <input id="dev-link" class="dev-wide" type="text" autocomplete="off" placeholder="Main folder's share link" />
+          <input id="dev-pass" class="dev-wide" type="text" autocomplete="off" placeholder="Passphrase" />
+          <div class="dev-row">
+            <button class="secondary-btn" id="dev-scramble">Scramble folder link</button>
+            <button class="secondary-btn" id="dev-drive">Check Drive</button>
           </div>
           <label class="toggle-row"><span>Easy levels<small>For testing only. Untangled boards, like before the difficulty change: far more arrows are free at any time. The level number shows "(easy)".</small></span><input type="checkbox" class="switch" id="dev-easy" /></label>
           <p class="dev-status" id="dev-status"></p>
