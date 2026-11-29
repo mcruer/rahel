@@ -687,6 +687,8 @@ function onTap(x, y) {
     if (loop) {
       anim.phase = 'forward';
       anim.stops = faceStops(route, 0, reach);
+      // The cell of the arrow it will bump into, so the camera can show it.
+      anim.blockCell = res.ray[res.distance - 1];
     }
     startAnim(anim);
     if (loop) startFollow(anim);
@@ -730,12 +732,15 @@ function knock(a) {
   a.knocked = true;
   sfx.knock();
   if (!a.loop) a.material.color.set(RED);
-  S.glow.set(a.blocker, { kind: 'hit', until: performance.now() + 450 });
+  // A yellow arrow's bump may need a turn to show the blocker, so its glow
+  // lasts long enough to be seen.
+  const glowFor = a.loop ? 1700 : 450;
+  S.glow.set(a.blocker, { kind: 'hit', until: performance.now() + glowFor });
   repaintArrow(a.blocker);
   setTimeout(() => {
     if (S.board && !S.board.removed[a.blocker] && !S.lifted.has(a.blocker)) repaintArrow(a.blocker);
     kick();
-  }, 470);
+  }, glowFor + 20);
 }
 
 function stepAnim(a, dt) {
@@ -867,12 +872,25 @@ function stepLoop(a, dt) {
       next = a.reach;
       a.phase = 'hold';
       a.hold = 0;
+      a.holdFor = 0.35;
       knock(a);
+      // If the arrow it bumped into is on a face she cannot see (for
+      // example just over the next edge), turn to show both faces, the
+      // yellow arrow's head and the blocker, and hold a little longer.
+      if (following && a.blockCell !== undefined) {
+        const blockN = DIRS[S.grid.face[a.blockCell]];
+        const w = new THREE.Vector3(...blockN).applyQuaternion(pivot.quaternion).normalize();
+        if (w.dot(LOOK) < SEEN_AT_EDGE) {
+          const headN = pointAt(route, a.reach + route.bodyLen).n;
+          a.turn = turnTowards(norm(add(headN, blockN)), 0.999);
+          a.holdFor = 0.7;
+        }
+      }
     }
     a.offset = next;
   } else if (a.phase === 'hold') {
     a.hold += dt;
-    if (a.hold > 0.35) {
+    if (a.hold > a.holdFor) {
       a.phase = 'back';
       a.backStops = faceStops(route, 0, a.reach).reverse();
     }
