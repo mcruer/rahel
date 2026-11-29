@@ -807,11 +807,15 @@ function aimPast(n, nextStop, side) {
 }
 
 // A turn that brings the face with direction n (in the shape's own terms)
-// round to face her, or null if she can already see it well enough (within
-// about 60 degrees of facing her), so the arrow need not stop.
-function turnTowards(n, always = false) {
+// round to face her, or null if she can still see that face well enough, so
+// the camera stays where it is. "seen" is how directly the face must point
+// at her to count as visible (1 is straight at her, 0 is edge-on).
+const SEEN_AT_EDGE = 0.3; // about 72 degrees from straight on
+const SEEN_AT_START = 0.15; // she just tapped it, so it only needs to be visible
+const LOOK = new THREE.Vector3(0, 0, 1);
+function turnTowards(n, seen = SEEN_AT_EDGE) {
   const w = new THREE.Vector3(...n).applyQuaternion(pivot.quaternion).normalize();
-  if (w.dot(FOLLOW_VIEW) > (always ? 0.995 : 0.5)) return null;
+  if (w.dot(LOOK) > seen) return null;
   const to = new THREE.Quaternion().setFromUnitVectors(w, FOLLOW_VIEW).multiply(pivot.quaternion.clone());
   return { from: pivot.quaternion.clone(), to, t: 0 };
 }
@@ -904,9 +908,10 @@ function startFollow(anim) {
   S.follow = { anim, home: S.follow ? S.follow.home : pivot.quaternion.clone(), phase: 'follow', ret: null };
   S.turn = null;
   S.spin = { x: 0, y: 0 };
-  // First, turn to show the face the arrow starts on.
+  // The camera stays put to begin with: she just tapped the arrow, so she can
+  // see it. Only if its face is almost edge-on does the shape turn first.
   const head = S.board.arrows[anim.k].path.at(-1);
-  anim.turn = turnTowards(DIRS[S.grid.face[head]], true);
+  anim.turn = turnTowards(DIRS[S.grid.face[head]], SEEN_AT_START);
 }
 
 // While following, the arrow's own animation does the turning (stepLoop).
