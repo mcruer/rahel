@@ -11,7 +11,8 @@ This is the running list of what is left before Rahel's birthday on **December 4
 - [x] Send screenshots of Rahel's cube game (done: bendy arrows on the faces).
 - [ ] **Decide on a limit for red arrows in the cube game**, and what happens when she reaches it. One idea is a "family photo" break instead of an ad. For now there is no limit, but the game already counts red arrows.
 
-- [ ] **Set up the reward wheel's Google Drive folder and API key** (steps in SPEC.md under "Lives and the reward wheel"), then send Claude the scrambled folder link and the API key.
+- [x] Google API key made and added to the game (December 1).
+- [ ] **Set up the reward wheel's Google Drive folder** (steps in SPEC.md under "Lives and the reward wheel"), then send Claude the scrambled folder link from the game's developer tools.
 - [ ] **Fill the reward folders:** family photos, cat photos, strange AI-ified photos, yucky bathroom photos (your own, AI-made or freely licensed, not random internet photos), affirmations, and any extra weird stories.
 - [ ] Enter the passphrase on Rahel's phone once.
 

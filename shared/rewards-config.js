@@ -18,6 +18,6 @@
 //   folder link". Until it is filled in, the photo slices show a friendly
 //   "nothing here yet" message and the story slices use the built-in stories.
 export const REWARDS = {
-  apiKey: 'PASTE_API_KEY_HERE',
+  apiKey: 'AIzaSyA_zwhPBEIznoWT7PZkrMVcxBMnnVxMUS8',
   root: '',
 };
