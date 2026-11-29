@@ -102,7 +102,7 @@ These rules were decided from Geordie's screenshots of Rahel's game (November 28
 - The cube is solid. Each of its six faces is an N×N grid of cells, and the cube is covered in long, bendy arrows drawn along the cells. An arrow can bend around an edge onto the next face.
 - She turns the cube by dragging (with a little momentum after a flick) and zooms with a pinch. Every cube starts showing the whole cube (decided by Geordie). Bigger cubes allow a deeper pinch zoom (up to about 5× at 20×20, where cells are about 25 points wide), turning slows down while zoomed in, and the bars get a dark backing so they stay readable over the cube. Cubes bigger than 12×12 use sharper face pictures (1536 pixels instead of 1024).
 - When she taps an arrow, it slides head first along its own path. A normal arrow leaves where its head's straight line meets the edge of its face, so it only needs that line to be clear.
-- **Yellow arrows** (from level 21, on cubes only) must travel all the way around the cube before they leave, so the whole ring of cells ahead of the head, over every edge, must be clear. A card explains them the first time.
+- **Yellow arrows** (from level 21 on cubes and level 25 on shapes) must travel all the way around the cube before they leave, so the whole ring of cells ahead of the head, over every edge, must be clear. A card explains them the first time.
 - If something is in the way, the arrow slides up to it, bumps, slides back, and **turns red** (and stays red). The arrow it hit flashes.
 - **Red arrows have no limit for now** (decided). The game counts them (`mistakes` in the saved board), so a limit can be added later. Geordie has ideas for this, such as family photos to look at instead of ads (**TBD**).
 - The level is cleared when every arrow is gone. A counter under the level number shows how many arrows are left.
@@ -116,8 +116,10 @@ These rules were decided from Geordie's screenshots of Rahel's game (November 28
 
 - **Every 5th level is a shape** instead of a cube (decided by Geordie). The shapes alternate: levels 5, 15, 25 and so on are a **plus sign** (a centre block with an arm on each of its six sides), and levels 10, 20, 30 and so on are **stairs** (three steps two blocks deep, and four steps from level 60). More shapes can be added later in `SHAPES` in `cube/logic.js`.
 - **Inside corners (Geordie's rule):** when an arrow's straight line reaches an inside corner, it climbs onto the next face and keeps going until it reaches an outside edge, where it flies off. Arrow bodies can also bend into inside corners. A card explains this the first time she meets a shape.
-- Shapes are sized so they have about as many cells as the cube would have at that level. Yellow loop arrows only appear on cubes, so they now start at level 21 (level 20 is a shape).
+- Shapes are sized so they have about as many cells as the cube would have at that level.
+- **Yellow arrows on shapes (decided):** yellow arrows start at level 21 on cubes and level 25 on shapes. On a shape, a yellow arrow's trip goes straight around, rolling over outside edges and climbing inside corners, until it is back where it started (16 to 48 cells, at most about twice a lap of the cube). Every trip was checked to come back heading the same way.
 - The generator deliberately tries arrows whose lines climb inside corners, so the rule matters on every shape level. These arrows are usually among the last to leave.
+- **Camera follows yellow arrows (decided):** a yellow arrow travels more slowly (about 2 to 4.5 seconds), and the shape turns to keep its head in view. Once it flies off, the shape turns back to where it was. A blocked yellow arrow is followed to whatever stopped it and back again. Touching the screen hands control straight back to her.
 - **Drawing:** every arrow is now a 3D ribbon on the surface (on cubes too), instead of being painted on face pictures. Arrows stay crisp at any zoom.
 - **Later, maybe:** L and T shapes, long boxes, or a dodecahedron after the birthday.
 
@@ -167,6 +169,7 @@ Rahel needs an easy way to tell us what she doesn't like.
 
 ## Status
 
+- **November 29, 2026 (evening):** yellow arrows on shapes from level 25, the camera follows yellow arrows, and a fix for shapes starting off-centre after using the keyboard (version 0.3.1).
 - **November 29, 2026 (later):** every 5th cube level is a plus sign or stairs, with the inside-corner rule (version 0.3.0).
 - **November 29, 2026:** cube arrows are black by default with a "Colourful arrows" switch, and every cube starts showing the whole cube (version 0.2.3).
 - **November 28, 2026 (night):** cube levels are now densely covered in arrows, with no big empty patches (version 0.2.2). Every cube board changed (cube `GEN_VERSION` 3).

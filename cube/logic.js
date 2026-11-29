@@ -8,8 +8,8 @@
 // of the face, but only if no other arrow lies on that line. Otherwise it
 // bumps into the first arrow in the way, slides back, and turns red.
 //
-// Yellow "loop" arrows (from level 21, on cubes only) must travel all the
-// way around the cube before they leave, so the whole ring of cells their
+// Yellow "loop" arrows (from level 21 on cubes, and level 25 on shapes) must
+// travel all the way around the cube or shape before they leave, so the whole ring of cells their
 // head points along, over every edge and back again, must be clear.
 //
 // Every fifth level is a shape built from blocks (a plus sign or stairs)
@@ -172,16 +172,17 @@ export function headDir(grid, path) {
   return grid.nextDir[a * 6 + d];
 }
 
-// The whole ring of cells straight ahead of a head, around the cube and
-// back to the cell just behind it. (Loop arrows only appear on cubes.)
+// The whole ring of cells straight ahead of a head, around the cube or
+// shape (rolling over outside edges and climbing inside corners) until it
+// comes back to the head, heading the same way.
 export function ringCells(grid, head, d) {
   const out = [];
   let c = head;
   let dir = d;
-  for (let guard = 0; guard < grid.count; guard++) {
+  for (let guard = 0; guard < grid.count * 4; guard++) {
     const n = grid.next[c * 6 + dir];
     const nd = grid.nextDir[c * 6 + dir];
-    if (n < 0 || n === head) break;
+    if (n < 0 || (n === head && nd === d)) break;
     out.push(n);
     c = n;
     dir = nd;
@@ -389,7 +390,9 @@ export function planLevel(level) {
     // Pick the cells per block face so the shape has about as many cells
     // as the cube would have had at this level.
     plan.k = Math.max(2, Math.round(N * Math.sqrt(6 / exposedFaces(plan.voxels))));
-    plan.loops = 0;
+    // Shapes get yellow arrows a little later than cubes, so she can
+    // learn the inside-corner rule first.
+    plan.loops = level >= 25 ? plan.loops : 0;
   }
   return plan;
 }

@@ -24,6 +24,12 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+html {
+  /* Matches the bottom of the page gradient, so no strip shows at the
+     very bottom of the screen on iPhones. */
+  background: #2f2457;
+}
+
 html,
 body {
   margin: 0;

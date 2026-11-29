@@ -78,6 +78,7 @@ const S = {
   zoom: 1,
   maxZoom: 3,
   turn: null, // an automatic turn of the cube, used by Hint
+  follow: null, // the camera following a yellow arrow
   radius: 1,
   won: false,
   winTimer: null,
@@ -193,7 +194,9 @@ function exitRoute(k) {
   pts.push({ p: edge, n });
   const bodyLen = pathLength(body);
   pts.push({ p: add(edge, DIRS[walk.dir], bodyLen + 7), n });
-  return { pts, bodyLen, cum: cumulative(pts) };
+  const cum = cumulative(pts);
+  // surfaceLen: how far along the route the outside edge is.
+  return { pts, bodyLen, cum, surfaceLen: cum[cum.length - 2] };
 }
 
 function pathLength(pts) {
@@ -446,6 +449,7 @@ function beginBoard(def, board) {
   S.zoom = 1;
   S.maxZoom = Math.max(3, (1 + Math.max(0, board.N - 5) * 0.09) * 2.2);
   S.turn = null;
+  S.follow = null;
   S.spin = { x: 0, y: 0 };
   S.particles.clear();
   hide($('win'));
@@ -476,7 +480,7 @@ const INTROS = {
   },
   loop: {
     title: 'Yellow arrows',
-    text: 'A yellow arrow travels all the way around the cube before it leaves. Its whole path around the cube must be clear, so save these for last.',
+    text: 'A yellow arrow travels all the way around the cube or shape before it leaves, and the view follows it. Its whole path around must be clear, so save these for last.',
     icon: '<path d="M10 30a14 14 0 1 1 6 8" /><path d="M16 30v8h-8" />',
   },
 };
@@ -517,7 +521,9 @@ function onPointerDown(e) {
     /* not important */
   }
   S.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  // Touching the screen hands control straight back to her.
   S.turn = null;
+  S.follow = null;
   if (S.pointers.size === 1) {
     const now = performance.now();
     S.gesture = { moved: 0, multi: false, t0: now, lastT: now };
@@ -625,7 +631,12 @@ function onTap(x, y) {
   if (res.ok) {
     sfx.whoosh(1 - remaining(S.board) / S.board.arrows.length);
     haptic('light');
-    startAnim({ type: 'fly', k, route, t: 0 });
+    const loop = S.board.arrows[k].loop;
+    // A yellow arrow travels more slowly, and the camera follows it.
+    const dur = loop ? Math.min(4.5, Math.max(2.2, 2 + (route.surfaceLen - route.bodyLen) / 30)) : 0;
+    const anim = { type: 'fly', k, route, t: 0, loop, dur, offset: 0 };
+    startAnim(anim);
+    if (loop) startFollow(anim);
     if (S.tutorial) {
       S.tutorial = false;
       hideToast();
@@ -644,8 +655,15 @@ function onTap(x, y) {
       prev = q.p;
     }
     reach = Math.max(0.08, reach - 0.5 - HEAD_LEN + 0.12);
-    const forward = 0.05 + 0.035 * reach;
-    startAnim({ type: 'bump', k, route, t: 0, reach, forward, dur: forward + 0.24, blocker: res.blocker, knocked: false });
+    const loop = S.board.arrows[k].loop;
+    // A yellow arrow slides slowly, so the camera can follow it to whatever
+    // stopped it and back again.
+    const forward = loop ? 0.45 + 0.045 * reach : 0.05 + 0.035 * reach;
+    const pause = loop ? 0.2 : 0;
+    const back = loop ? Math.max(0.3, forward * 0.8) : 0.24;
+    const anim = { type: 'bump', k, route, t: 0, reach, forward, pause, dur: forward + pause + back, blocker: res.blocker, knocked: false, loop, offset: 0 };
+    startAnim(anim);
+    if (loop) startFollow(anim);
   }
   saveProgress();
   kick();
@@ -688,15 +706,21 @@ function stepAnim(a, dt) {
   let done = false;
   if (a.type === 'fly') {
     const end = route.cum[route.cum.length - 1] - route.bodyLen;
-    // Bigger cubes have longer journeys, so arrows speed up a little more.
-    offset = 7 * a.t + 0.5 * 45 * Math.max(1, S.grid.N / 10) * a.t * a.t;
+    if (a.loop) {
+      // Speeds up gently over a fixed time, so the camera can keep up.
+      const u = Math.min(1, a.t / a.dur);
+      offset = end * u * (0.55 + 0.45 * u);
+    } else {
+      // Bigger cubes have longer journeys, so arrows speed up a little more.
+      offset = 7 * a.t + 0.5 * 45 * Math.max(1, S.grid.N / 10) * a.t * a.t;
+    }
     const fadeFrom = end - 6;
     a.material.opacity = offset > fadeFrom ? Math.max(0, 1 - (offset - fadeFrom) / 6) : 1;
     if (offset >= end) done = true;
   } else {
     if (a.t < a.forward) {
       const p = a.t / a.forward;
-      offset = a.reach * p * p;
+      offset = a.reach * (a.loop ? easeInOut(p) : p * p);
     } else {
       if (!a.knocked) {
         a.knocked = true;
@@ -709,15 +733,60 @@ function stepAnim(a, dt) {
           kick();
         }, 470);
       }
-      const p = Math.min(1, (a.t - a.forward) / (a.dur - a.forward));
-      offset = a.reach * Math.pow(1 - p, 3);
+      const p = Math.max(0, Math.min(1, (a.t - a.forward - a.pause) / (a.dur - a.forward - a.pause)));
+      offset = a.reach * (a.loop ? 1 - easeInOut(p) : Math.pow(1 - p, 3));
     }
     if (a.t >= a.dur) done = true;
   }
+  a.offset = offset || 0;
   if (done) return true;
   a.mesh.geometry.dispose();
   a.mesh.geometry = ribbonGeometry(routeSlice(route, offset, offset + route.bodyLen));
   return false;
+}
+
+function easeInOut(p) {
+  return p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+}
+
+// ---------------------------------------------------------------------------
+// The camera following a yellow arrow
+// ---------------------------------------------------------------------------
+
+// The view direction the followed arrow's head is turned towards: almost
+// straight at her, tipped a little so the shape still looks 3D.
+const FOLLOW_VIEW = new THREE.Vector3(0.15, 0.3, 1).normalize();
+
+function startFollow(anim) {
+  S.follow = { anim, home: S.follow ? S.follow.home : pivot.quaternion.clone(), phase: 'follow', ret: null };
+  S.turn = null;
+  S.spin = { x: 0, y: 0 };
+}
+
+// Each frame: turn the shape so the arrow's head stays in view, then, once
+// the arrow has flown off (or slid back), turn back to where she was.
+function updateFollow(dt) {
+  const f = S.follow;
+  if (!f) return false;
+  const a = f.anim;
+  if (f.phase === 'follow') {
+    const headAt = a.offset + a.route.bodyLen;
+    if (!S.anims.includes(a) || (a.type === 'fly' && headAt > a.route.surfaceLen)) {
+      f.phase = 'return';
+    } else {
+      const { p, n } = pointAt(a.route, headAt);
+      const w = new THREE.Vector3(...norm(add(n, norm(p), 0.7))).applyQuaternion(pivot.quaternion);
+      const target = new THREE.Quaternion().setFromUnitVectors(w, FOLLOW_VIEW).multiply(pivot.quaternion.clone());
+      pivot.quaternion.slerp(target, 1 - Math.exp(-dt * 6));
+      return true;
+    }
+  }
+  if (!f.ret) f.ret = { from: pivot.quaternion.clone(), t: 0 };
+  f.ret.t += dt;
+  const p = Math.min(1, f.ret.t / 0.9);
+  pivot.quaternion.slerpQuaternions(f.ret.from, f.home, easeInOut(p));
+  if (p >= 1) S.follow = null;
+  return true;
 }
 
 let running = false;
@@ -771,6 +840,7 @@ function update(dt) {
     if (a.type === 'bump') repaintArrow(a.k);
   }
   if (S.anims.length) busy = true;
+  if (updateFollow(dt)) busy = true;
   if (S.particles.active) {
     S.particles.update(dt);
     busy = true;
@@ -921,6 +991,8 @@ function onVersionTap() {
 }
 
 function devLoadBoard() {
+  // Close the keyboard before the level changes.
+  if (document.activeElement) document.activeElement.blur();
   try {
     const board = deserialize($('dev-input').value);
     const def = {
@@ -950,6 +1022,8 @@ async function devCopyBoard() {
 }
 
 function devGoToLevel() {
+  // Close the keyboard before the level changes.
+  if (document.activeElement) document.activeElement.blur();
   const n = parseInt($('dev-level').value, 10);
   if (!Number.isInteger(n) || n < 1 || n > 100000) {
     $('dev-status').textContent = 'Type a level number first.';
@@ -977,6 +1051,11 @@ function onClick(el, fn) {
 function init() {
   resize();
   window.addEventListener('resize', resize);
+  // iOS does not always report the screen size again after the keyboard
+  // closes (for example after typing in "Go to level"), so measure again
+  // shortly after any text box loses focus.
+  document.addEventListener('focusout', () => setTimeout(resize, 350));
+  window.addEventListener('orientationchange', () => setTimeout(resize, 350));
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerup', onPointerUp);

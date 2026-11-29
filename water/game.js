@@ -947,6 +947,8 @@ function onVersionTap() {
 }
 
 function devLoadBoard() {
+  // Close the keyboard before the level changes.
+  if (document.activeElement) document.activeElement.blur();
   const text = $('dev-input').value;
   try {
     const g = deserialize(text);
@@ -974,6 +976,8 @@ async function devCopyBoard() {
 }
 
 function devGoToLevel() {
+  // Close the keyboard before the level changes.
+  if (document.activeElement) document.activeElement.blur();
   const n = parseInt($('dev-level').value, 10);
   if (!Number.isInteger(n) || n < 1 || n > 100000) {
     $('dev-status').textContent = 'Type a level number first.';
@@ -1002,6 +1006,11 @@ function tap(el, fn) {
 function init() {
   resize();
   window.addEventListener('resize', resize);
+  // iOS does not always report the screen size again after the keyboard
+  // closes (for example after typing in "Go to level"), so measure again
+  // shortly after any text box loses focus.
+  document.addEventListener('focusout', () => setTimeout(resize, 350));
+  window.addEventListener('orientationchange', () => setTimeout(resize, 350));
   stage.addEventListener('pointerdown', onPointerDown);
   stage.addEventListener('pointerup', onPointerUp);
   document.addEventListener('gesturestart', (e) => e.preventDefault());

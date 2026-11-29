@@ -27,6 +27,8 @@ This is the running list of what is left before Rahel's birthday on **December 4
 - [x] 3D arrow cube: grow to 20×20 faces by level 200 (November 28).
 - [ ] 3D arrow cube: check on the iPhone that dragging, pinching and tapping feel right, and that big cubes (level 100 and up, and especially level 200) stay smooth.
 - [x] Blocky shapes: every 5th cube level is a plus sign or stairs, with the inside-corner rule (November 29).
+- [ ] Check on the iPhone that shapes now start centred after using "Go to level" (the fix for this is a best guess: the screen was measured while the keyboard was open).
+- [ ] Watch a few yellow arrows with the camera following them (levels 25, 30 and 35 have them on shapes), and judge the speed.
 - [ ] Try the shape levels on the iPhone (use "Go to level" for levels 5, 10, 15 and 105), and decide whether to add more shapes.
 - [ ] Hidden birthday message, once its wording is decided.
 
