@@ -97,15 +97,39 @@ const LIST_TTL = 6 * 60 * 60 * 1000; // refresh the lists every six hours
 async function listFolder(id) {
   const q = encodeURIComponent(`'${id}' in parents and trashed = false`);
   const url = `${API}?q=${q}&fields=files(id,name,mimeType)&pageSize=1000&key=${REWARDS.apiKey}`;
-  const res = await fetch(url);
+  const res = await fetchWithin(url, 12000);
   if (!res.ok) throw new Error(`Drive said ${res.status}`);
   return (await res.json()).files || [];
 }
 
+// Reads a Google Sheet as rows. Tries Drive's export first, then the
+// Sheets plain-text address, each with a time limit.
 async function readSheet(id) {
-  const res = await fetch(`${API}/${id}/export?mimeType=text%2Fcsv&key=${REWARDS.apiKey}`);
-  if (!res.ok) throw new Error(`Drive said ${res.status}`);
-  return parseCsv(await res.text());
+  const attempts = [
+    `${API}/${id}/export?mimeType=text%2Fcsv&key=${REWARDS.apiKey}`,
+    `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv`,
+  ];
+  let last = null;
+  for (const url of attempts) {
+    try {
+      const res = await fetchWithin(url, 12000);
+      if (res.ok) return parseCsv(await res.text());
+      last = new Error(`Google said ${res.status}`);
+    } catch (e) {
+      last = e;
+    }
+  }
+  throw last || new Error('Could not read the sheet');
+}
+
+async function fetchWithin(url, ms) {
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
+  try {
+    return await fetch(url, ctrl ? { signal: ctrl.signal } : {});
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 function parseCsv(text) {
@@ -147,29 +171,45 @@ async function driveLists(force = false) {
   if (!root || !isConfigured()) return null;
   const cached = load('rewards.lists', {});
   if (!force && cached.at && Date.now() - cached.at < LIST_TTL) return cached.lists;
+  let top;
   try {
-    const top = await listFolder(root);
-    const byName = new Map(top.map((f) => [f.name.trim().toLowerCase(), f]));
-    const lists = {};
-    for (const [key, cat] of Object.entries(CATEGORIES)) {
+    top = await listFolder(root);
+  } catch (e) {
+    lastProblems = { all: e.message };
+    return cached.lists || null;
+  }
+  const byName = new Map(top.map((f) => [f.name.trim().toLowerCase(), f]));
+  const old = cached.lists || {};
+  const lists = {};
+  lastProblems = {};
+  // Each folder and sheet is read on its own, so one problem cannot stop
+  // the others (a category that fails keeps what it had before).
+  for (const [key, cat] of Object.entries(CATEGORIES)) {
+    try {
       if (cat.folder) {
         const f = byName.get(cat.folder);
+        if (!f) lastProblems[key] = `no folder named "${cat.folder}"`;
         lists[key] = f ? (await listFolder(f.id)).filter((x) => x.mimeType.startsWith('image/')).map((x) => ({ id: x.id, name: x.name })) : [];
       } else {
         const f = byName.get(cat.sheet);
+        if (!f) lastProblems[key] = `no sheet named "${cat.sheet}"`;
         const rows = f ? await readSheet(f.id) : [];
         lists[key] =
           cat.sheet === 'stories'
             ? rows.filter((r) => r[0] && r[1]).map((r) => ({ title: r[0].trim(), body: r[1].trim() }))
             : rows.filter((r) => r[0]).map((r) => ({ body: r[0].trim() }));
       }
+    } catch (e) {
+      lastProblems[key] = e.message;
+      lists[key] = old[key] || [];
     }
-    save('rewards.lists', { at: Date.now(), lists });
-    return lists;
-  } catch (e) {
-    return cached.lists || null;
   }
+  save('rewards.lists', { at: Date.now(), lists });
+  return lists;
 }
+
+// Problems from the last time the lists were read, for "Check Drive".
+let lastProblems = {};
 
 // For the developer tools: what Drive has in each category, or the error.
 export async function checkDrive() {
@@ -177,9 +217,9 @@ export async function checkDrive() {
   if (!isUnlocked()) return 'Locked: enter the passphrase first.';
   try {
     const lists = await driveLists(true);
-    if (!lists) return 'Could not read the folder.';
+    if (!lists) return `Could not read the folder (${lastProblems.all || 'unknown problem'}).`;
     return Object.entries(lists)
-      .map(([k, v]) => `${CATEGORIES[k].label}: ${v.length}`)
+      .map(([k, v]) => `${CATEGORIES[k].label}: ${v.length}${lastProblems[k] ? ` (problem: ${lastProblems[k]})` : ''}`)
       .join(', ');
   } catch (e) {
     return `Problem: ${e.message}`;
