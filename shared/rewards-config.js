@@ -19,5 +19,5 @@
 //   "nothing here yet" message and the story slices use the built-in stories.
 export const REWARDS = {
   apiKey: 'AIzaSyA_zwhPBEIznoWT7PZkrMVcxBMnnVxMUS8',
-  root: '',
+  root: 'RHOOA6AoL5lRxt6PIllnz0czEB+kbgFp9TYf4XEJXukOHImlDsLT2SH9XSOeCWjbd7jiIuTGtzzQQn6P26I3i2PIe0qYDcWhG9Yndis=',
 };
