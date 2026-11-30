@@ -86,6 +86,14 @@ The solver must account for all of these mechanics when it checks that a level i
 - **Progress:** the current level and the board in progress (with its undo history) are saved after every move, so closing the app never loses progress.
 - **Haptics:** iOS Safari has no vibration API. The game uses the iOS 18 "switch" checkbox trick, which only works during a tap, so it buzzes when she selects and pours but not on the later celebration.
 
+### Measuring difficulty (decided with Geordie, being tested)
+
+- **The measure (decided):** the main score is how often **careless players** finish: 400 simulated players each pour at random among sensible pours (always finishing a colour when they can, never pouring a one-colour bottle into an empty one, never returning to a position), with no undo and no spare bottle. A lower share means the board is full of traps. The tiebreaker is the **fewest pours** that finish the level. `tests/water-difficulty.mjs` prints both.
+- **A second measure for big boards:** with 10 or more colours, careless players almost never finish, so their share stops telling levels apart. The script also reports **trial and error**: how many pours (counting undone ones) a tidy player with unlimited undo needs to finish, as the middle of 15 tries. It agrees with the careless measure where both work, and keeps working on big boards.
+- **What the current levels look like (levels 20 to 150, before any change):** boards with the same number of colours vary a lot by luck. At 8 colours, between 6% and 64% of careless players finish. At 10 colours, between 0% and 44% finish, and trial and error ranges from 35 to 196 pours. The generator does not choose between boards today: it keeps the first solvable one. One surprise: the curtain's first level (30), which is meant to be easier, scores as one of the hardest 7-colour levels.
+- **Empty bottles (measured on random boards):** the number of empty bottles changes difficulty a lot, as Geordie suspected. With 3 empty bottles, a 12-colour board is about as forgiving as a 7-colour board with 2 (58% of careless players finish). With 1 empty bottle, boards are only possible with few colours (about 30% of random 5-colour boards and 13% of 7-colour boards can be finished; none tested at 9 or more), and those are as hard as 11 or 12 colours with 2 empty bottles. Geordie would like the number of empty bottles to vary through the game for variety.
+- **Next step:** Geordie plays pairs of levels with the same number of colours, without knowing which one scored harder, to check that the score matches how hard a level feels. Only then is a Water Sort difficulty cycle designed (**TBD**: whether it copies the cube's ten-level cycle with labelled Hard levels, which levers it uses, and whether Water Sort gets hearts and lives).
+
 ### Feel
 
 - Pouring should be animated, with the bottle tilting and the liquid flowing, and it should feel smooth.
@@ -203,6 +211,7 @@ Rahel needs an easy way to tell us what she doesn't like.
 ## Status
 
 - **December 1, 2026 (later):** hearts, lives and the reward wheel in Arrow Cube, with built-in weird stories and Google Drive content (version 0.5.0).
+- **December 1, 2026 (night):** a way to measure Water Sort difficulty (`tests/water-difficulty.mjs`), and a blind test of it for Geordie. No levels changed.
 - **December 1, 2026 (evening):** the reward wheel is spun by swiping, and weird stories have a "Down the rabbit hole" button (version 0.5.4).
 - **Version 0.4.4:** the home-screen icon and browser favicon use illustrated glass tubes on a teal background, matching the Water Sort cover. The maskable icon has extra padding for different device icon shapes.
 - **Version 0.4.3:** Water Sort bottles now match the illustrated covers more closely, with rounder bases, open glass rims, brighter reflections, and curved liquid surfaces when upright.
