@@ -249,9 +249,26 @@
 .wheel-result.yucky {
   color: #c8d36b;
 }
-.wheel-spin,
+.wheel-wrap {
+  touch-action: none;
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.wheel-hint {
+  margin: 0 0 4px;
+  color: var(--ink-soft);
+  font-size: 17px;
+  font-weight: 700;
+}
 .reward-continue {
   width: 100%;
+}
+.reward-more {
+  display: flex;
+  width: 100%;
+  margin-top: 16px;
+  text-decoration: none;
 }
 .shake {
   animation: shake 0.6s ease;

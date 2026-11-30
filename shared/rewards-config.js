@@ -7,7 +7,9 @@
 //   a folder named  Strange   (AI-ified photos)
 //   a folder named  Yucky     (photos of disgusting bathrooms)
 //   a Google Sheet named  Affirmations   (one affirmation per row, column A)
-//   a Google Sheet named  Stories        (title in column A, story in column B)
+//   a Google Sheet named  Stories        (title in column A, story in column B,
+//                                         and, if you like, a link to read
+//                                         more in column C)
 // Folder and sheet names are matched without caring about capitals.
 //
 // apiKey: a Google API key with the Google Drive API switched on, restricted

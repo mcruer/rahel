@@ -1,5 +1,10 @@
-// The reward wheel. spinWheel() shows the wheel, lets Rahel spin it, shows
-// whatever she lands on, and resolves once she taps Continue.
+// The reward wheel. spinWheel() shows the wheel, lets Rahel spin it with a
+// swipe, shows whatever she lands on, and resolves once she taps Continue.
+//
+// The wheel follows her finger while she drags it, and keeps going at the
+// speed she lets go with, in the direction she swiped. A harder swipe spins
+// longer. Where it stops is still chosen fairly: the slice is picked first,
+// and the spin is aimed at it.
 //
 // Eight equal slices, so the odds she sees are the real odds: two family
 // photos, two weird stories, and one each of cats, strange photos,
@@ -20,7 +25,11 @@ const SLICES = [
   { cat: 'weird', label: 'Weird', icon: '\u{1F9DF}', color: '#b48cff' },
 ];
 const SEG = (Math.PI * 2) / SLICES.length;
-const SPIN_TIME = 4.6; // seconds
+// Turning speeds are in radians a second (about 6.3 is one turn a second).
+const MIN_SPEED = 5; // slower than this when she lets go is not a spin
+const MAX_SPEED = 30; // a swipe faster than this counts as this fast
+const TURNS = [2, 8]; // whole turns after letting go: gentlest and hardest swipe
+const TIME = [3.5, 6]; // seconds of spinning: gentlest and hardest swipe
 
 let root = null;
 
@@ -36,7 +45,7 @@ function build() {
         <div class="wheel-pointer"></div>
       </div>
       <p class="wheel-result"></p>
-      <button class="primary-btn wheel-spin" type="button">Spin!</button>
+      <p class="wheel-hint">Swipe the wheel to spin it!</p>
     </div>
     <div class="reward-panel hidden">
       <div class="reward-label"></div>
@@ -109,43 +118,129 @@ export function spinWheel({ title = 'Spin the wheel', sub = '' } = {}) {
   if (!root) build();
   const panel = root.querySelector('.wheel-panel');
   const rewardPanel = root.querySelector('.reward-panel');
+  const wrap = root.querySelector('.wheel-wrap');
   const canvas = root.querySelector('.wheel-canvas');
-  const spinBtn = root.querySelector('.wheel-spin');
+  const hint = root.querySelector('.wheel-hint');
   const result = root.querySelector('.wheel-result');
   root.querySelector('.wheel-title').textContent = title;
   root.querySelector('.wheel-sub').textContent = sub;
   result.textContent = '';
   result.className = 'wheel-result';
+  hint.textContent = 'Swipe the wheel to spin it!';
+  hint.classList.remove('hidden');
   panel.classList.remove('hidden', 'shake');
   rewardPanel.classList.add('hidden');
-  spinBtn.disabled = false;
   root.classList.remove('hidden');
   let angle = Math.random() * Math.PI * 2;
+  let lastSlice = sliceAt(angle);
+  let state = 'ready'; // ready, dragging, spinning, done
   requestAnimationFrame(() => drawWheel(canvas, angle));
 
+  // A click as each slice passes the pointer, while dragging or spinning.
+  const turnTo = (a) => {
+    angle = a;
+    const at = sliceAt(angle);
+    if (at !== lastSlice) {
+      lastSlice = at;
+      sfx.tick();
+    }
+    drawWheel(canvas, angle);
+  };
+
   return new Promise((resolve) => {
-    spinBtn.onclick = () => {
+    // --- Dragging -----------------------------------------------------------
+    let grab = null; // { id, finger, samples }
+    const fingerAngle = (e) => {
+      const r = canvas.getBoundingClientRect();
+      const x = e.clientX - (r.left + r.width / 2);
+      const y = e.clientY - (r.top + r.height / 2);
+      // Too close to the middle, the angle jumps about, so it is ignored.
+      if (Math.hypot(x, y) < r.width * 0.08) return null;
+      return Math.atan2(y, x);
+    };
+    // The smallest change between two angles (so crossing from just under
+    // a half turn to just over it does not look like a full turn back).
+    const diff = (a, b) => {
+      let d = a - b;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      return d;
+    };
+
+    wrap.onpointerdown = (e) => {
+      if (state !== 'ready') return;
+      const a = fingerAngle(e);
+      if (a === null) return;
       unlockAudio();
+      e.preventDefault();
+      try {
+        wrap.setPointerCapture(e.pointerId);
+      } catch (err) {
+        /* not needed everywhere */
+      }
+      state = 'dragging';
+      grab = { id: e.pointerId, finger: a, samples: [{ t: performance.now(), a: angle }] };
+    };
+    wrap.onpointermove = (e) => {
+      if (state !== 'dragging' || !grab || e.pointerId !== grab.id) return;
+      const a = fingerAngle(e);
+      if (a === null) return;
+      const d = diff(a, grab.finger);
+      grab.finger = a;
+      turnTo(angle + d);
+      const now = performance.now();
+      grab.samples.push({ t: now, a: angle });
+      // Only the last tenth of a second or so decides the speed.
+      while (grab.samples.length > 2 && now - grab.samples[0].t > 120) grab.samples.shift();
+    };
+    const letGo = (e) => {
+      if (state !== 'dragging' || !grab || e.pointerId !== grab.id) return;
+      const s = grab.samples;
+      const now = performance.now();
+      const first = s[0];
+      const last = s[s.length - 1];
+      // Holding still for a moment before letting go means no spin.
+      const held = now - last.t > 90;
+      const dt = Math.max(0.016, (last.t - first.t) / 1000);
+      const speed = held ? 0 : (last.a - first.a) / dt;
+      grab = null;
+      if (Math.abs(speed) < MIN_SPEED) {
+        state = 'ready';
+        hint.textContent = 'Give it a bigger swipe!';
+        return;
+      }
+      spin(Math.sign(speed) * Math.min(MAX_SPEED, Math.abs(speed)));
+    };
+    wrap.onpointerup = letGo;
+    wrap.onpointercancel = letGo;
+
+    // --- Spinning -------------------------------------------------------------
+    const spin = (speed) => {
+      state = 'spinning';
       haptic('light');
-      spinBtn.disabled = true;
+      hint.classList.add('hidden');
       // Choose the slice fairly first, then aim the spin at it.
       const target = Math.floor(Math.random() * SLICES.length);
       const centre = (target + 0.5) * SEG + (Math.random() - 0.5) * SEG * 0.7;
       const start = angle;
-      const base = ((Math.PI * 2 - centre - start) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
-      const end = start + Math.PI * 2 * 5 + base;
+      const dir = Math.sign(speed);
+      // How far to the target going this way, less than one turn.
+      const tau = Math.PI * 2;
+      const extra = dir > 0 ? (((-centre - start) % tau) + tau) % tau : (((start + centre) % tau) + tau) % tau;
+      // A harder swipe means more turns and a longer spin.
+      const strength = (Math.abs(speed) - MIN_SPEED) / (MAX_SPEED - MIN_SPEED);
+      const turns = Math.round(TURNS[0] + strength * (TURNS[1] - TURNS[0]));
+      const time = TIME[0] + strength * (TIME[1] - TIME[0]);
+      const dist = turns * tau + extra;
+      // The slowing-down curve 1 - (1 - p)^k starts at k × distance ÷ time,
+      // so k is chosen to carry on at the speed she let go with.
+      const k = Math.max(1.6, Math.min(5, (Math.abs(speed) * time) / dist));
+      const end = start + dir * dist;
       const t0 = performance.now();
-      let last = sliceAt(start);
       const step = (now) => {
-        const p = Math.min(1, (now - t0) / 1000 / SPIN_TIME);
-        const e = 1 - Math.pow(1 - p, 4);
-        angle = start + (end - start) * e;
-        const at = sliceAt(angle);
-        if (at !== last) {
-          last = at;
-          sfx.tick();
-        }
-        drawWheel(canvas, angle);
+        const p = Math.min(1, (now - t0) / 1000 / time);
+        const e = 1 - Math.pow(1 - p, k);
+        turnTo(start + (end - start) * e);
         if (p < 1) requestAnimationFrame(step);
         else landed(SLICES[sliceAt(angle)], sliceAt(angle));
       };
@@ -153,6 +248,7 @@ export function spinWheel({ title = 'Spin the wheel', sub = '' } = {}) {
     };
 
     const landed = (slice, index) => {
+      state = 'done';
       drawWheel(canvas, angle, index);
       if (slice.cat === 'yucky') {
         result.textContent = '\u{1F6BD} Yucky stuff! \u{1F6BD}';
@@ -204,6 +300,16 @@ export function spinWheel({ title = 'Spin the wheel', sub = '' } = {}) {
         p.className = 'reward-text';
         p.textContent = reward.body;
         body.appendChild(p);
+        if (reward.more) {
+          // Opens in Safari over the app, so the game is still there after.
+          const a = document.createElement('a');
+          a.className = 'secondary-btn reward-more';
+          a.href = reward.more;
+          a.target = '_blank';
+          a.rel = 'noopener';
+          a.textContent = '\u{1F407} Down the rabbit hole';
+          body.appendChild(a);
+        }
         wait = 2;
       } else if (reward.kind === 'locked') {
         body.innerHTML = `

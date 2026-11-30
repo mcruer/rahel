@@ -196,7 +196,9 @@ async function driveLists(force = false) {
         const rows = f ? await readSheet(f.id) : [];
         lists[key] =
           cat.sheet === 'stories'
-            ? rows.filter((r) => r[0] && r[1]).map((r) => ({ title: r[0].trim(), body: r[1].trim() }))
+            ? rows
+                .filter((r) => r[0] && r[1])
+                .map((r) => ({ title: r[0].trim(), body: r[1].trim(), link: (r[2] || '').trim() }))
             : rows.filter((r) => r[0]).map((r) => ({ body: r[0].trim() }));
       }
     } catch (e) {
@@ -247,8 +249,22 @@ function draw(category, items, keyOf) {
   return pick;
 }
 
-// Returns { kind: 'image', url, label } or { kind: 'text', title, body,
-// label } or { kind: 'empty', body, label } or { kind: 'locked', label }.
+// Where "Down the rabbit hole" goes for a weird story: its own link (column
+// C of the Stories sheet), its Wikipedia article, or else a web search for
+// its title. Wikipedia's "go" search lands straight on the article when the
+// title matches, and shows search results if it does not.
+export function rabbitHole(story) {
+  if (story.link && /^https?:\/\//i.test(story.link)) return story.link;
+  if (story.wiki) return `https://en.wikipedia.org/w/index.php?search=${encodeURIComponent(story.wiki)}&go=Go`;
+  return `https://www.google.com/search?q=${encodeURIComponent(story.search || story.title)}`;
+}
+
+// Returns one of:
+//   { kind: 'image', url, label }
+//   { kind: 'text', title, body, more, label }  (more: a link to read further,
+//     for weird stories only)
+//   { kind: 'empty', body, label }
+//   { kind: 'locked', label }
 export async function pickReward(category) {
   const cat = CATEGORIES[category];
   // Until the passphrase has been entered, Geordie's content is locked
@@ -265,7 +281,7 @@ export async function pickReward(category) {
   if (category === 'weird') {
     const all = [...STORIES, ...((lists && lists.weird) || [])];
     const pick = draw(category, all, (x) => x.title);
-    return { kind: 'text', title: pick.title, body: pick.body, label: cat.label };
+    return { kind: 'text', title: pick.title, body: pick.body, more: rabbitHole(pick), label: cat.label };
   }
   const pick = draw(category, (lists && lists[category]) || [], (x) => x.body);
   if (!pick) return { kind: 'empty', body: EMPTY[category], label: cat.label };

@@ -13,12 +13,15 @@ This is the running list of what is left before Rahel's birthday on **December 4
 
 - [x] Google API key made and added to the game (December 1).
 - [x] Reward folder made and its scrambled address added to the game (December 1).
+- [ ] Optional: put a link to read more in column C of the Stories sheet, for any stories you add. Without one, the rabbit-hole button searches the web for the title.
 - [ ] **Fill the reward folders:** family photos, cat photos, strange AI-ified photos, yucky bathroom photos (your own, AI-made or freely licensed, not random internet photos), affirmations, and any extra weird stories.
 - [ ] Enter the passphrase on Rahel's phone once.
 
 ## Test on a real iPhone
 
 - [ ] The reward wheel: sounds (womp-womp on yucky), the countdown on Continue, and that Drive photos load once set up.
+- [ ] Swiping the wheel feels right: gentle swipes ask for a bigger one, and hard swipes spin longer (December 1).
+- [ ] "Down the rabbit hole" on a weird story opens Safari over the app, and closing it returns to the game.
 - [ ] Lives: check that a life comes back after 30 minutes with the app closed.
 
 - [ ] Sound plays (with the ring/silent switch off).
