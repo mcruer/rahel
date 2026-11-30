@@ -175,8 +175,17 @@
   color: var(--warn);
   font-size: 13px;
 }
-.dev-row input {
+.dev-row input,
+.dev-row select {
   min-width: 0;
+}
+.dev select {
+  border: 1px solid var(--panel-edge);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
 }
 
 /* The reward wheel and what it shows. */

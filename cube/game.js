@@ -1484,7 +1484,7 @@ function init() {
   onClick($('dev-refill'), devRefill);
   onClick($('dev-wheel'), () => {
     hide($('settings'));
-    spinWheel({ title: 'Test spin', sub: 'For testing: nothing is used up.' });
+    spinWheel({ title: 'Test spin', sub: 'For testing: nothing is used up.', land: $('dev-slice').value });
   });
   onClick($('dev-scramble'), devScramble);
   onClick($('dev-drive'), async () => {

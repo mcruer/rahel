@@ -114,7 +114,8 @@ const sliceAt = (angle) => {
 
 // Shows the wheel. title/sub describe what the spin is for. Resolves with
 // the category landed on, after she has seen the reward and tapped Continue.
-export function spinWheel({ title = 'Spin the wheel', sub = '' } = {}) {
+// land (for the developer tools only) makes the spin land on that category.
+export function spinWheel({ title = 'Spin the wheel', sub = '', land = '' } = {}) {
   if (!root) build();
   const panel = root.querySelector('.wheel-panel');
   const rewardPanel = root.querySelector('.reward-panel');
@@ -220,7 +221,9 @@ export function spinWheel({ title = 'Spin the wheel', sub = '' } = {}) {
       haptic('light');
       hint.classList.add('hidden');
       // Choose the slice fairly first, then aim the spin at it.
-      const target = Math.floor(Math.random() * SLICES.length);
+      let target = Math.floor(Math.random() * SLICES.length);
+      const wanted = SLICES.map((sl, i) => i).filter((i) => SLICES[i].cat === land);
+      if (wanted.length) target = wanted[Math.floor(Math.random() * wanted.length)];
       const centre = (target + 0.5) * SEG + (Math.random() - 0.5) * SEG * 0.7;
       const start = angle;
       const dir = Math.sign(speed);
