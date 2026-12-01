@@ -55,6 +55,7 @@
       <div class="card win-card">
         <div class="win-title" id="win-title">Lovely!</div>
         <div class="win-sub" id="win-sub">Level 1 complete</div>
+        <div class="win-score hidden" id="win-score"></div>
         <button class="primary-btn" id="next-btn">Next level</button>
       </div>
     </div>
@@ -86,6 +87,7 @@
             <input id="dev-level" type="number" inputmode="numeric" placeholder="Level" />
             <button class="secondary-btn" id="dev-go">Go to level</button>
           </div>
+          <label class="toggle-row"><span>Show difficulty<small>For testing only. The end-of-level card shows the level's difficulty score: how many pours a simulated player with unlimited undo needs (higher is harder), and how it compares with other levels that have the same number of colours.</small></span><input type="checkbox" class="switch" id="dev-score" /></label>
           <p class="dev-status" id="dev-status"></p>
         </div>
         <div class="sheet-buttons"><button class="primary-btn" id="settings-done">Done</button></div>

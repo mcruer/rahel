@@ -35,6 +35,7 @@ import {
   PALETTE,
 } from './render.js';
 import { load, save } from '../shared/storage.js';
+import { describeScore } from './difficulty.js';
 import { getSettings, setSetting } from '../shared/settings.js';
 import { sfx, unlockAudio } from '../shared/sound.js';
 import { haptic } from '../shared/haptics.js';
@@ -143,6 +144,7 @@ function beginBoard(def, game) {
   if (S.tutorial) showToast('Tap a bottle, then tap another bottle to pour into it.', 0);
   maybeShowIntro(def);
   scheduleStuckCheck();
+  if (getSettings().waterScore) requestScore(def);
   kick();
 }
 
@@ -852,10 +854,59 @@ function showWin() {
   $('win-title').textContent = CHEERS[Math.floor(Math.random() * CHEERS.length)];
   $('win-sub').textContent = S.loaded ? 'Loaded board complete' : `Level ${S.def.level} complete`;
   $('next-btn').textContent = S.loaded ? `Back to level ${progress.level}` : `Level ${progress.level}`;
+  showScore();
   show($('win'));
   S.particles.confetti(S.width, S.height, Math.min(1.2, S.layout.s + 0.2), Object.values(PALETTE).map((p) => p.fill));
   sfx.win();
   kick();
+}
+
+// ---------------------------------------------------------------------------
+// Difficulty score (developer tools: "Show difficulty"). Worked out in a
+// background worker when the level starts, and shown on the win card.
+// ---------------------------------------------------------------------------
+
+const scores = new Map(); // board key -> score, or 'working'
+let scoreWorker = null;
+const scoreKey = (def) => def.bottles.join('|') + '#' + def.stone.join('') + def.curtain.join('');
+
+function requestScore(def) {
+  const id = scoreKey(def);
+  if (scores.has(id)) return;
+  try {
+    if (!scoreWorker) {
+      scoreWorker = new Worker(new URL('./difficulty-worker.js', import.meta.url), { type: 'module' });
+      scoreWorker.onmessage = (e) => {
+        scores.set(e.data.id, e.data.score);
+        if (S.def && scoreKey(S.def) === e.data.id) showScore();
+      };
+    }
+    scores.set(id, 'working');
+    const seed = S.loaded ? 'loaded' : `water-difficulty:${def.level}`;
+    scoreWorker.postMessage({ id, def: cloneDef(def), seed });
+  } catch (err) {
+    scores.set(id, null);
+  }
+}
+
+function showScore() {
+  const el = $('win-score');
+  if (!getSettings().waterScore || !S.def) {
+    el.classList.add('hidden');
+    return;
+  }
+  const score = scores.get(scoreKey(S.def));
+  el.classList.remove('hidden');
+  if (score === 'working' || score === undefined) {
+    if (score === undefined) requestScore(S.def);
+    el.textContent = 'Difficulty: still working it out…';
+    return;
+  }
+  if (!score) {
+    el.textContent = 'Difficulty: could not be worked out.';
+    return;
+  }
+  el.textContent = describeScore(S.def, score);
 }
 
 function nextLevel() {
@@ -930,6 +981,7 @@ function openSettings() {
   $('set-sound').checked = st.sound;
   $('set-haptics').checked = st.haptics;
   $('set-symbols').checked = st.symbols;
+  $('dev-score').checked = !!st.waterScore;
   $('version').textContent = `Version ${APP_VERSION}`;
   show($('settings'));
 }
@@ -1036,6 +1088,10 @@ function init() {
   $('set-symbols').addEventListener('change', (e) => {
     setSetting('symbols', e.target.checked);
     kick();
+  });
+  $('dev-score').addEventListener('change', (e) => {
+    setSetting('waterScore', e.target.checked);
+    if (e.target.checked && S.def) requestScore(S.def);
   });
   $('version').addEventListener('click', onVersionTap);
   tap($('dev-load'), devLoadBoard);

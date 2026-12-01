@@ -118,6 +118,12 @@
   font-size: 17px;
   margin-bottom: 22px;
 }
+.win-score {
+  margin: -12px 0 20px;
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.45;
+}
 .win-card {
   background: linear-gradient(155deg, var(--stage-light), var(--panel) 80%);
 }
