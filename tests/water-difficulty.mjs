@@ -13,8 +13,10 @@
 //             it means the board is full of traps.
 //   trial and error
 //             how many pours (counting undone ones) a tidy player with
-//             unlimited undo needs to finish, middle of 15 tries. Higher is
-//             harder. This is the measure that keeps working on big levels.
+//             unlimited undo needs to finish, middle of 45 tries. Higher is
+//             harder. This is THE difficulty score (decided December 1):
+//             it works at every board size and gives nearly the same
+//             ranking when re-run with new random players.
 //   moves     the fewest pours that finish the level (or "≤N" when the
 //             search ran out of room, giving the best solution found).
 import * as w from '../water/logic.js';
@@ -26,7 +28,7 @@ const from = nums[0] || 20;
 const to = nums[1] || 150;
 const withEmpties = args.includes('--empties');
 const PLAYERS = 400;
-const TRIES = 15;
+const TRIES = 45;
 
 const key = (g) => g.bottles.join('|');
 

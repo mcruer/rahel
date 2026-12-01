@@ -40,7 +40,8 @@ This is the running list of what is left before Rahel's birthday on **December 4
 - [x] Blocky shapes: every 5th cube level is a plus sign or stairs, with the inside-corner rule (November 29).
 - [ ] Check on the iPhone that shapes now start centred after using "Go to level" (the fix for this is a best guess: the screen was measured while the keyboard was open).
 - [ ] Watch a few yellow arrows with the camera following them (levels 25, 30 and 35 have them on shapes), and judge the speed.
-- [ ] **Finish the Water Sort blind test:** pairs 39/51 and 112/126 matched the score (December 1). Replay **level 129** against **level 140** (both 11 colours, no mystery layers). Check that the level pill says 129, because the first attempt landed on a level with mystery layers.
+- [x] Water Sort blind test: all three pairs matched the difficulty score (December 1).
+- [ ] **Design the Water Sort difficulty cycle** with Geordie (see SPEC.md, under Measuring difficulty).
 - [ ] **Choose the hard-level peak:** play level 30 (cube, 3 free arrows at a time), level 40 (plus sign, 3 at a time) and level 50 (cube, 2 at a time), and pick.
 - [x] Build cube levels in the background, so there is no pause (December 1).
 - [ ] Big cube levels (about 100 and up): hard levels are much tighter now (level 210: about 4 free while playing) but still have 7 to 15 free at the start. The next step would be re-routing the long "keystone" arrows.
