@@ -268,9 +268,9 @@ export function rabbitHole(story) {
 // the API key.
 const thumb = (id, size) => `https://drive.google.com/thumbnail?id=${id}&sz=w${size}`;
 
-// Photos per spin: family and strange photos come as a quick run of up to
+// Photos per spin: family, cat and strange photos come as a quick run of up to
 // 15 different photos (see photo-viewer.js).
-const SLIDES = { family: 15, strange: 15 };
+const SLIDES = { family: 15, cats: 15, strange: 15 };
 // Photos in a yucky reel. A round uses about 20 to 30; the reel repeats if
 // it runs out.
 const REEL_LENGTH = 40;
