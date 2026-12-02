@@ -137,6 +137,14 @@ export const sfx = {
       tone({ freq: 330, to: 196, dur: 1.1, vol: 0.16, type: 'sawtooth', at: 1.26, attack: 0.03 });
       noise({ dur: 0.9, vol: 0.08, freq: 2400, to: 300, q: 4, at: 1.4 });
     }),
+  // Yucky round: a prisoner is freed.
+  free: () =>
+    play(() => {
+      tone({ freq: 784, to: 1046, dur: 0.12, vol: 0.13, type: 'triangle' });
+      tone({ freq: 1318, dur: 0.22, vol: 0.1, type: 'triangle', at: 0.09 });
+    }),
+  // Yucky round: tapped when no prisoner was showing.
+  buzz: () => play(() => tone({ freq: 140, to: 110, dur: 0.22, vol: 0.14, type: 'square', attack: 0.004 })),
   // Arrow cube: a block knocks into another one.
   knock: () =>
     play(() => {

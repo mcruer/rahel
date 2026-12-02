@@ -181,6 +181,10 @@ async function driveLists(force = false) {
   const byName = new Map(top.map((f) => [f.name.trim().toLowerCase(), f]));
   const old = cached.lists || {};
   const lists = {};
+  // The prisoner in the yucky round: any photo in the main folder whose name
+  // starts with "prisoner" (for example "Prisoner.jpg").
+  const prisoner = top.find((f) => f.mimeType.startsWith('image/') && f.name.trim().toLowerCase().startsWith('prisoner'));
+  lists.prisoner = prisoner ? prisoner.id : '';
   lastProblems = {};
   // Each folder and sheet is read on its own, so one problem cannot stop
   // the others (a category that fails keeps what it had before).
@@ -221,6 +225,7 @@ export async function checkDrive() {
     const lists = await driveLists(true);
     if (!lists) return `Could not read the folder (${lastProblems.all || 'unknown problem'}).`;
     return Object.entries(lists)
+      .filter(([k]) => CATEGORIES[k])
       .map(([k, v]) => `${CATEGORIES[k].label}: ${v.length}${lastProblems[k] ? ` (problem: ${lastProblems[k]})` : ''}`)
       .join(', ');
   } catch (e) {
@@ -259,8 +264,34 @@ export function rabbitHole(story) {
   return `https://www.google.com/search?q=${encodeURIComponent(story.search || story.title)}`;
 }
 
+// Drive's thumbnail address works in an image tag for shared files, without
+// the API key.
+const thumb = (id, size) => `https://drive.google.com/thumbnail?id=${id}&sz=w${size}`;
+
+// Photos per spin: family and strange photos come as a short slideshow.
+const SLIDES = { family: 3, strange: 3 };
+// Photos in a yucky reel. A round uses about 20 to 30; the reel repeats if
+// it runs out.
+const REEL_LENGTH = 40;
+
+// Several picks in a row from the shuffled pile, avoiding the same photo
+// twice in a row (and within the set, when there are enough photos).
+function drawMany(category, items, n) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    let pick = draw(category, items, (x) => x.id);
+    for (let tries = 0; tries < 5 && out.length && out.slice(-Math.min(out.length, items.length - 1)).includes(pick); tries++) {
+      pick = draw(category, items, (x) => x.id);
+    }
+    out.push(pick);
+  }
+  return out;
+}
+
 // Returns one of:
 //   { kind: 'image', url, label }
+//   { kind: 'slides', urls, label }  (family and strange photos)
+//   { kind: 'reel', urls, prisoner, label }  (the yucky round)
 //   { kind: 'text', title, body, more, label }  (more: a link to read further,
 //     for weird stories only)
 //   { kind: 'empty', body, label }
@@ -272,11 +303,22 @@ export async function pickReward(category) {
   if (category !== 'weird' && isConfigured() && !isUnlocked()) return { kind: 'locked', label: cat.label };
   const lists = await driveLists();
   if (cat.kind === 'image') {
-    const pick = draw(category, (lists && lists[category]) || [], (x) => x.id);
-    if (!pick) return { kind: 'empty', body: EMPTY[category], label: cat.label };
-    // Drive's thumbnail address works in an image tag for shared files,
-    // without the API key.
-    return { kind: 'image', url: `https://drive.google.com/thumbnail?id=${pick.id}&sz=w1600`, label: cat.label };
+    const items = (lists && lists[category]) || [];
+    if (!items.length) return { kind: 'empty', body: EMPTY[category], label: cat.label };
+    if (category === 'yucky') {
+      // The yucky round: a reel of photos that flick by, with prisoners to
+      // free in between (see yucky.js). Smaller pictures, so they load fast.
+      return {
+        kind: 'reel',
+        urls: drawMany(category, items, REEL_LENGTH).map((x) => thumb(x.id, 800)),
+        prisoner: lists.prisoner ? thumb(lists.prisoner, 800) : '',
+        label: cat.label,
+      };
+    }
+    const count = SLIDES[category] || 1;
+    const urls = drawMany(category, items, Math.min(count, items.length)).map((x) => thumb(x.id, 1600));
+    if (urls.length === 1) return { kind: 'image', url: urls[0], label: cat.label };
+    return { kind: 'slides', urls, label: cat.label };
   }
   if (category === 'weird') {
     const all = [...STORIES, ...((lists && lists.weird) || [])];

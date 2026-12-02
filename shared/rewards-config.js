@@ -10,6 +10,8 @@
 //   a Google Sheet named  Stories        (title in column A, story in column B,
 //                                         and, if you like, a link to read
 //                                         more in column C)
+//   a photo named   Prisoner...      (optional: the prisoner behind bars in
+//                                    the yucky round)
 // Folder and sheet names are matched without caring about capitals.
 //
 // apiKey: a Google API key with the Google Drive API switched on, restricted

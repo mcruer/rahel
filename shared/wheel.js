@@ -13,6 +13,7 @@
 import { pickReward, unlock } from './rewards.js';
 import { sfx, unlockAudio } from './sound.js';
 import { haptic } from './haptics.js';
+import { playYucky } from './yucky.js';
 
 const SLICES = [
   { cat: 'family', label: 'Family', icon: '\u{1F4F8}', color: '#ff9f7a' },
@@ -104,6 +105,49 @@ function drawWheel(canvas, angle, highlight = -1) {
   g.strokeStyle = 'rgba(255,255,255,0.9)';
   g.lineWidth = 3;
   g.stroke();
+}
+
+// How long each photo shows before Continue unlocks (and before a
+// slideshow moves on).
+const PHOTO_SECONDS = 4;
+
+function photo(url, label, body) {
+  const img = document.createElement('img');
+  img.className = 'reward-image';
+  img.alt = label;
+  img.onerror = () => {
+    const p = document.createElement('p');
+    p.className = 'reward-text';
+    p.textContent = 'This one would not load. Are you offline? It will be here next time.';
+    if (img.parentNode) img.replaceWith(p);
+  };
+  img.src = url;
+  return img;
+}
+
+// A few photos in a row, each for PHOTO_SECONDS, with dots showing how many.
+// Returns the total wait in seconds.
+function slideshow(body, { urls, label }) {
+  urls.forEach((u) => (new Image().src = u)); // start loading them all
+  const frame = document.createElement('div');
+  frame.className = 'reward-slide';
+  const dots = document.createElement('div');
+  dots.className = 'reward-dots';
+  urls.forEach(() => dots.appendChild(document.createElement('span')));
+  body.append(frame, dots);
+  let i = 0;
+  const show = () => {
+    frame.replaceChildren(photo(urls[i], label, frame));
+    [...dots.children].forEach((d, k) => d.classList.toggle('on', k <= i));
+  };
+  show();
+  const timer = setInterval(() => {
+    if (i >= urls.length - 1) return clearInterval(timer);
+    i++;
+    show();
+  }, PHOTO_SECONDS * 1000);
+  body.stopSlides = () => clearInterval(timer);
+  return urls.length * PHOTO_SECONDS;
 }
 
 // The slice under the pointer (at the top) for a given wheel angle.
@@ -278,21 +322,34 @@ export function spinWheel({ title = 'Spin the wheel', sub = '', land = '' } = {}
       render(reward, cat);
     };
 
-    const render = (reward, cat) => {
+    let stopTimers = () => {};
+    const render = async (reward, cat) => {
       const body = rewardPanel.querySelector('.reward-body');
       const cont = rewardPanel.querySelector('.reward-continue');
+      stopTimers();
       body.innerHTML = '';
+      rewardPanel.scrollTop = 0;
+      cont.disabled = true;
+      cont.onclick = () => {
+        stopTimers();
+        root.classList.add('hidden');
+        resolve(cat);
+      };
       let wait = 1;
+      let readToEnd = false;
       if (reward.kind === 'image') {
-        const img = document.createElement('img');
-        img.className = 'reward-image';
-        img.alt = reward.label;
-        img.onerror = () => {
-          body.innerHTML = '<p class="reward-text">This one would not load. Are you offline? It will be here next time.</p>';
-        };
-        img.src = reward.url;
-        body.appendChild(img);
-        wait = 4;
+        body.appendChild(photo(reward.url, reward.label, body));
+        wait = PHOTO_SECONDS;
+      } else if (reward.kind === 'slides') {
+        wait = slideshow(body, reward);
+      } else if (reward.kind === 'reel') {
+        // The yucky round decides when Continue unlocks. The button shows
+        // how many prisoners are free so far.
+        cont.textContent = 'Free the prisoners';
+        await playYucky(body, reward, (text) => (cont.textContent = text || 'Free the prisoners'));
+        cont.disabled = false;
+        cont.textContent = 'Continue';
+        return;
       } else if (reward.kind === 'text') {
         if (reward.title) {
           const h = document.createElement('h3');
@@ -313,7 +370,12 @@ export function spinWheel({ title = 'Spin the wheel', sub = '', land = '' } = {}
           a.textContent = '\u{1F407} Down the rabbit hole';
           body.appendChild(a);
         }
-        wait = 2;
+        // About a tenth of a second per word (so a 300-word story waits 30
+        // seconds, about half the time it takes to read), and long stories
+        // have to be scrolled to the end.
+        const words = reward.body.split(/\s+/).length;
+        wait = Math.max(2, Math.min(30, Math.round(words / 10)));
+        readToEnd = true;
       } else if (reward.kind === 'locked') {
         body.innerHTML = `
           <p class="reward-text">This is locked. Ask Geordie for the secret word.</p>
@@ -333,22 +395,36 @@ export function spinWheel({ title = 'Spin the wheel', sub = '', land = '' } = {}
         p.textContent = reward.body;
         body.appendChild(p);
       }
-      // A short wait before Continue, counted down on the button.
+      // A wait before Continue, counted down on the button.
+      const atEnd = () => rewardPanel.scrollTop + rewardPanel.clientHeight >= rewardPanel.scrollHeight - 12;
       let left = wait;
-      cont.disabled = true;
-      cont.textContent = `Continue (${left})`;
-      const timer = setInterval(() => {
-        left--;
-        if (left <= 0) {
+      let reached = !readToEnd || atEnd();
+      const update = () => {
+        if (left > 0) cont.textContent = `Continue (${left})`;
+        else if (!reached) cont.textContent = 'Read to the end';
+        else {
           clearInterval(timer);
           cont.disabled = false;
           cont.textContent = 'Continue';
-        } else cont.textContent = `Continue (${left})`;
+        }
+      };
+      const onScroll = () => {
+        if (!reached && atEnd()) {
+          reached = true;
+          update();
+        }
+      };
+      rewardPanel.addEventListener('scroll', onScroll);
+      const timer = setInterval(() => {
+        left--;
+        update();
       }, 1000);
-      cont.onclick = () => {
+      update();
+      const stopSlides = body.stopSlides || (() => {});
+      stopTimers = () => {
         clearInterval(timer);
-        root.classList.add('hidden');
-        resolve(cat);
+        stopSlides();
+        rewardPanel.removeEventListener('scroll', onScroll);
       };
     };
   });

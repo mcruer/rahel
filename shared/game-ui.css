@@ -349,3 +349,115 @@
 .reward-unlock {
   width: 100%;
 }
+
+/* Family and strange photos: a short slideshow. */
+.reward-slide {
+  min-height: 200px;
+}
+.reward-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.reward-dots span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.25);
+  transition: background 0.3s ease;
+}
+.reward-dots span.on {
+  background: var(--accent);
+}
+
+/* The yucky round: photos flick by, prisoners appear behind bars. */
+.yucky-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  max-height: 58vh;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #15130f;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  cursor: pointer;
+}
+.yucky-stage.wrong {
+  animation: yucky-wrong 0.35s ease;
+}
+@keyframes yucky-wrong {
+  0% {
+    box-shadow: inset 0 0 0 0 rgba(255, 60, 60, 0.9);
+  }
+  30% {
+    box-shadow: inset 0 0 0 10px rgba(255, 60, 60, 0.9);
+  }
+  100% {
+    box-shadow: inset 0 0 0 0 rgba(255, 60, 60, 0);
+  }
+}
+.yucky-photo,
+.prisoner-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+.yucky-msg {
+  margin: 0;
+  padding: 20px;
+  color: var(--ink);
+  font-size: 18px;
+  line-height: 1.5;
+}
+.prisoner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 40%, #6b5a48, #2a2219 75%);
+  pointer-events: none;
+}
+.prisoner-placeholder {
+  font-size: 130px;
+  line-height: 1;
+}
+.prisoner-bars {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 9%, #3b3f45 9% 12.5%, #9aa1a9 12.5% 13.5%, #3b3f45 13.5% 15%, transparent 15% 25%);
+  box-shadow: inset 0 14px 0 #3b3f45, inset 0 -14px 0 #3b3f45;
+  transition: transform 0.5s ease, opacity 0.5s ease;
+}
+.prisoner.freed .prisoner-bars {
+  transform: translateY(-105%);
+  opacity: 0.6;
+}
+.prisoner-msg {
+  position: absolute;
+  left: 50%;
+  bottom: 9%;
+  transform: translateX(-50%) rotate(-3deg);
+  padding: 6px 14px;
+  border-radius: 10px;
+  background: #ffe066;
+  color: #3a2a00;
+  font-size: 24px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+.prisoner.freed .prisoner-msg {
+  background: #7ed6a5;
+  color: #0f3320;
+}
