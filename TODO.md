@@ -22,6 +22,7 @@ This is the running list of what is left before Rahel's birthday on **December 4
 
 - [ ] The reward wheel: sounds (womp-womp on yucky), the countdown on Continue, and that Drive photos load once set up.
 - [ ] The yucky round on the iPhone: photos flick smoothly, taps on prisoners feel fair, and the timings feel right (0.35 to 0.7 seconds per photo, prisoners from 0.45 seconds growing to 1.5).
+- [ ] The photo viewer on the iPhone: 15 photos at about 1 second each feels right, and swiping, pinching and double-tapping feel natural.
 - [ ] Swiping the wheel feels right: gentle swipes ask for a bigger one, and hard swipes spin longer (December 1).
 - [ ] "Down the rabbit hole" on a weird story opens Safari over the app, and closing it returns to the game.
 - [ ] Lives: check that a life comes back after 30 minutes with the app closed.

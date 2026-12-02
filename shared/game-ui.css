@@ -350,25 +350,96 @@
   width: 100%;
 }
 
-/* Family and strange photos: a short slideshow. */
-.reward-slide {
-  min-height: 200px;
-}
-.reward-dots {
+/* Photo rewards: they play through once, then she can browse and zoom. */
+.viewer-frame {
+  position: relative;
+  width: 100%;
+  height: min(56vh, 460px);
   display: flex;
+  align-items: center;
   justify-content: center;
-  gap: 8px;
-  margin-top: 12px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: rgba(0, 0, 0, 0.25);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
-.reward-dots span {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.25);
-  transition: background 0.3s ease;
+.viewer-img,
+.viewer-slide img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  transform-origin: center center;
 }
-.reward-dots span.on {
+.viewer-msg {
+  margin: 0;
+  padding: 20px;
+  color: var(--ink-soft);
+  font-size: 16px;
+}
+.viewer-bar {
+  display: flex;
+  gap: 3px;
+  height: 4px;
+  margin-top: 10px;
+}
+.viewer-bar span {
+  flex: 1;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.18);
+}
+.viewer-bar span.on {
   background: var(--accent);
+}
+.viewer-track-wrap {
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+.viewer-track {
+  display: flex;
+  height: 100%;
+  will-change: transform;
+}
+.viewer-slide {
+  flex: 0 0 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.viewer-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 10px;
+}
+.viewer-arrow {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--ink);
+  font-size: 28px;
+  line-height: 1;
+}
+.viewer-arrow:disabled {
+  opacity: 0.3;
+}
+.viewer-count {
+  min-width: 64px;
+  color: var(--ink-soft);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.viewer-hint {
+  margin: 6px 0 0;
+  color: var(--ink-soft);
+  font-size: 13px;
 }
 
 /* The yucky round: photos flick by, prisoners appear behind bars. */

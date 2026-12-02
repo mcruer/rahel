@@ -14,6 +14,7 @@ import { pickReward, unlock } from './rewards.js';
 import { sfx, unlockAudio } from './sound.js';
 import { haptic } from './haptics.js';
 import { playYucky } from './yucky.js';
+import { showPhotos } from './photo-viewer.js';
 
 const SLICES = [
   { cat: 'family', label: 'Family', icon: '\u{1F4F8}', color: '#ff9f7a' },
@@ -108,48 +109,10 @@ function drawWheel(canvas, angle, highlight = -1) {
   g.stroke();
 }
 
-// How long each photo shows before Continue unlocks (and before a
-// slideshow moves on).
-const PHOTO_SECONDS = 4;
-
-function photo(url, label, body) {
-  const img = document.createElement('img');
-  img.className = 'reward-image';
-  img.alt = label;
-  img.onerror = () => {
-    const p = document.createElement('p');
-    p.className = 'reward-text';
-    p.textContent = 'This one would not load. Are you offline? It will be here next time.';
-    if (img.parentNode) img.replaceWith(p);
-  };
-  img.src = url;
-  return img;
-}
-
-// A few photos in a row, each for PHOTO_SECONDS, with dots showing how many.
-// Returns the total wait in seconds.
-function slideshow(body, { urls, label }) {
-  urls.forEach((u) => (new Image().src = u)); // start loading them all
-  const frame = document.createElement('div');
-  frame.className = 'reward-slide';
-  const dots = document.createElement('div');
-  dots.className = 'reward-dots';
-  urls.forEach(() => dots.appendChild(document.createElement('span')));
-  body.append(frame, dots);
-  let i = 0;
-  const show = () => {
-    frame.replaceChildren(photo(urls[i], label, frame));
-    [...dots.children].forEach((d, k) => d.classList.toggle('on', k <= i));
-  };
-  show();
-  const timer = setInterval(() => {
-    if (i >= urls.length - 1) return clearInterval(timer);
-    i++;
-    show();
-  }, PHOTO_SECONDS * 1000);
-  body.stopSlides = () => clearInterval(timer);
-  return urls.length * PHOTO_SECONDS;
-}
+// How long each photo shows: a single photo (cats), and each photo in a run
+// of family or strange photos.
+const SINGLE_PHOTO_MS = 4000;
+const RUN_PHOTO_MS = 1000;
 
 // The slice under the pointer (at the top) for a given wheel angle.
 const sliceAt = (angle) => {
@@ -340,11 +303,30 @@ export function spinWheel({ title = 'Spin the wheel', sub = '', land = '', skip 
       };
       let wait = 1;
       let readToEnd = false;
-      if (reward.kind === 'image') {
-        body.appendChild(photo(reward.url, reward.label, body));
-        wait = PHOTO_SECONDS;
-      } else if (reward.kind === 'slides') {
-        wait = slideshow(body, reward);
+      if (reward.kind === 'image' || reward.kind === 'slides') {
+        // The photos play through once, then she can browse and zoom, and
+        // go back to the game whenever she likes.
+        const urls = reward.kind === 'image' ? [reward.url] : reward.urls;
+        const ms = urls.length === 1 ? SINGLE_PHOTO_MS : RUN_PHOTO_MS;
+        const secondsLeft = (photosLeft) => Math.max(1, Math.ceil((photosLeft * ms) / 1000));
+        cont.textContent = `Continue (${secondsLeft(urls.length)})`;
+        let stopped = false;
+        const stop = showPhotos(body, urls, {
+          perPhotoMs: ms,
+          onProgress: (photosLeft) => {
+            if (!stopped) cont.textContent = `Continue (${secondsLeft(photosLeft)})`;
+          },
+          onPlayed: () => {
+            if (stopped) return;
+            cont.disabled = false;
+            cont.textContent = 'Back to the game';
+          },
+        });
+        stopTimers = () => {
+          stopped = true;
+          stop();
+        };
+        return;
       } else if (reward.kind === 'reel') {
         // The yucky round decides when Continue unlocks. The button shows
         // how many prisoners are free so far.
@@ -423,10 +405,8 @@ export function spinWheel({ title = 'Spin the wheel', sub = '', land = '', skip 
         update();
       }, 1000);
       update();
-      const stopSlides = body.stopSlides || (() => {});
       stopTimers = () => {
         clearInterval(timer);
-        stopSlides();
         rewardPanel.removeEventListener('scroll', onScroll);
       };
     };

@@ -268,21 +268,22 @@ export function rabbitHole(story) {
 // the API key.
 const thumb = (id, size) => `https://drive.google.com/thumbnail?id=${id}&sz=w${size}`;
 
-// Photos per spin: family and strange photos come as a short slideshow.
-const SLIDES = { family: 3, strange: 3 };
+// Photos per spin: family and strange photos come as a quick run of up to
+// 15 different photos (see photo-viewer.js).
+const SLIDES = { family: 15, strange: 15 };
 // Photos in a yucky reel. A round uses about 20 to 30; the reel repeats if
 // it runs out.
 const REEL_LENGTH = 40;
 
-// Several picks in a row from the shuffled pile, avoiding the same photo
-// twice in a row (and within the set, when there are enough photos).
-function drawMany(category, items, n) {
+// Several picks in a row from the shuffled pile. With distinct, no photo
+// appears twice in the set (n must not be more than the number of photos).
+// Otherwise it only avoids the same photo twice in a row.
+function drawMany(category, items, n, distinct = false) {
   const out = [];
   for (let i = 0; i < n; i++) {
     let pick = draw(category, items, (x) => x.id);
-    for (let tries = 0; tries < 5 && out.length && out.slice(-Math.min(out.length, items.length - 1)).includes(pick); tries++) {
-      pick = draw(category, items, (x) => x.id);
-    }
+    const clash = (x) => (distinct ? out.includes(x) : out.length && out[out.length - 1] === x && items.length > 1);
+    for (let tries = 0; tries < 50 && clash(pick); tries++) pick = draw(category, items, (x) => x.id);
     out.push(pick);
   }
   return out;
@@ -316,7 +317,7 @@ export async function pickReward(category) {
       };
     }
     const count = SLIDES[category] || 1;
-    const urls = drawMany(category, items, Math.min(count, items.length)).map((x) => thumb(x.id, 1600));
+    const urls = drawMany(category, items, Math.min(count, items.length), true).map((x) => thumb(x.id, 1200));
     if (urls.length === 1) return { kind: 'image', url: urls[0], label: cat.label };
     return { kind: 'slides', urls, label: cat.label };
   }
