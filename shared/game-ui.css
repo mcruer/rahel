@@ -317,6 +317,7 @@
   margin: 0;
   font-size: 17px;
   line-height: 1.5;
+  white-space: pre-line; /* a blank line in a story starts a new paragraph */
   text-align: left;
   color: var(--ink);
 }
