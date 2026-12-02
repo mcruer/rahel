@@ -97,6 +97,45 @@ The solver must account for all of these mechanics when it checks that a level i
 - **Seeing the score while playing (December 1):** Water Sort's developer tools have a "Show difficulty" switch. With it on, the end-of-level card shows the level's score, how it compares with all of levels 12 to 160 (the score means the same amount of work whatever the number of colours, so levels are compared across all colour counts, as decided December 1), and how often careless players finish. The score is worked out in the background when the level starts (`water/difficulty.js`, `water/difficulty-worker.js`), and is the same number `tests/water-difficulty.mjs` prints for that level.
 - **Next step:** design the Water Sort difficulty cycle (**TBD**: whether it copies the cube's ten-level cycle with labelled Hard levels, which levers it uses, and whether Water Sort gets hearts and lives).
 
+### Parked: ordering levels and new mechanics (discussed December 1, on hold)
+
+Geordie asked to pause this on December 2 and come back to it. Nothing below is built yet. It records where the discussion got to.
+
+**How levels would be ordered (agreed in principle).**
+1. Generate a large pool of random boards that mix every lever: 1 to 3 empty bottles, any number of colours, and any mix of mechanics.
+2. Score every board with the trial-and-error score (see Measuring difficulty).
+3. Lay out a target curve: a sawtooth whose peaks rise over the game, with breathers after each peak.
+4. Fill each level number with a board whose score fits the curve, using variety rules to choose between boards with similar scores. The rules are: no same mix of features twice in a row, rotate between "big and easy" and "small and nasty", and space out each mechanic's first appearance. Geordie wants as much variety as possible all the way through.
+5. Do this ahead of time and ship it as a fixed list of about 3,000 levels (a few hundred kilobytes). Past the end of the list, levels are generated on the spot. Level numbers stay frozen because each level is an entry in the list.
+
+Consequences that were discussed:
+- Colour count is no longer tied to level number. Early levels still start small so she can learn.
+- The score is comparable across colour counts (decided). Bigger boards score higher partly because they need more pours, which counts as real work. Breathers that look big come from big boards that score low, such as 12 colours with 3 empty bottles.
+- The spare bottle would be scored as unused, so it stays a safety valve on top of the planned difficulty.
+
+**Empty bottles (measured).** Three empty bottles make a 12-colour board about as forgiving as a 7-colour board with two. One empty bottle is only possible with few colours (about 30% of random 5-colour boards and 13% of 7-colour boards can be finished, none at 9 or more), and those are as hard as 11 to 12 colours with two. Geordie wants the number of empty bottles to vary through the game.
+
+**Mystery layers and the score (open).** The simulated player never looks below the top layer, so a mystery level scores exactly the same as the same board with every layer visible. What makes mystery levels harder for a person is losing the ability to plan with visible buried layers, which Geordie felt as luck. (Geordie asked whether the player could forget revealed layers after an undo. That would change nothing, because the player never uses them.) The two options are:
+1. A planning player that looks a move or two ahead using buried layers. Score each mystery board with and without seeing hidden layers, and use the difference as the mystery bump. Claude recommended this one.
+2. A fixed bump set by Geordie playing mystery levels next to visible levels with similar scores.
+Separately, the game rule that a revealed layer stays revealed after Undo was kept for now, because peeking with Undo softens the luck.
+
+**New mechanics brainstormed (none chosen yet).** Each was judged on fun, clarity on a phone, whether the solver and scorer can handle it, and cost.
+- Strong candidates: bottles of different sizes (3 to 6 layers), labelled bottles that accept only one colour, a move limit or a softer "par" star, ice layers that thaw after finished colours, and corks that pop after a number of pours.
+- Fun but risky: heavy and light liquids (sludge sinks and oil floats), chameleon layers that take the colour they land on, and bottles that flip upside down.
+- Variety without a new mechanic: bottles that start partly full, and rare "monster" levels with more than 12 colours.
+- Claude suggested labelled bottles, ice layers and bottles of different sizes, maybe with par as a star rather than a hard limit, and leaving the risky ones for after the birthday.
+
+**Questions still open for Geordie:**
+- Which new mechanics to add.
+- A move limit with failure, a soft par star, or neither.
+- Whether to use the fixed list of about 3,000 levels.
+- Whether Water Sort copies the cube's ten-level cycle with labelled Hard levels.
+- How to score mystery layers.
+- Whether Water Sort gets hearts and lives.
+
+Every new mechanic has to be generated, scored and tested before it can be placed in the order. The level generator should not change after December 4 unless Geordie decides the new order is worth changing every level once.
+
 ### Feel
 
 - Pouring should be animated, with the bottle tilting and the liquid flowing, and it should feel smooth.
