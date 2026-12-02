@@ -58,6 +58,7 @@ function build() {
 
 function drawWheel(canvas, angle, highlight = -1) {
   const size = canvas.clientWidth;
+  if (size < 20) return; // not on screen (for example when skipping the spin)
   const dpr = Math.min(3, window.devicePixelRatio || 1);
   if (canvas.width !== Math.round(size * dpr) || canvas.height !== Math.round(size * dpr)) {
     canvas.width = Math.round(size * dpr);
@@ -159,7 +160,9 @@ const sliceAt = (angle) => {
 // Shows the wheel. title/sub describe what the spin is for. Resolves with
 // the category landed on, after she has seen the reward and tapped Continue.
 // land (for the developer tools only) makes the spin land on that category.
-export function spinWheel({ title = 'Spin the wheel', sub = '', land = '' } = {}) {
+// skip (also for the developer tools) goes straight to the reward, without
+// spinning: the land category, or a random slice if none is given.
+export function spinWheel({ title = 'Spin the wheel', sub = '', land = '', skip = false } = {}) {
   if (!root) build();
   const panel = root.querySelector('.wheel-panel');
   const rewardPanel = root.querySelector('.reward-panel');
@@ -427,5 +430,9 @@ export function spinWheel({ title = 'Spin the wheel', sub = '', land = '' } = {}
         rewardPanel.removeEventListener('scroll', onScroll);
       };
     };
+    if (skip) {
+      const cats = SLICES.map((sl) => sl.cat);
+      showReward(cats.includes(land) ? land : cats[Math.floor(Math.random() * cats.length)]);
+    }
   });
 }

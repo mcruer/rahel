@@ -1486,6 +1486,10 @@ function init() {
     hide($('settings'));
     spinWheel({ title: 'Test spin', sub: 'For testing: nothing is used up.', land: $('dev-slice').value });
   });
+  onClick($('dev-reward'), () => {
+    hide($('settings'));
+    spinWheel({ title: 'Test spin', sub: '', land: $('dev-slice').value, skip: true });
+  });
   onClick($('dev-scramble'), devScramble);
   onClick($('dev-drive'), async () => {
     $('dev-status').textContent = 'Checking\u2026';
