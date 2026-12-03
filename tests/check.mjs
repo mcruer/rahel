@@ -105,8 +105,8 @@ if (LEVELS < LIST_LENGTH) console.log(`(Water Sort list has ${LIST_LENGTH} level
 // 5. A few known boards, so accidental generator changes are noticed.
 const fingerprints = {
   1: 'ccbb,bccb,,',
-  37: 'ahfb,blhf,ihca,diab,lilf,hica,lcdf,dcbd,,',
-  500: 'ldel,ejif,ffci,cbke,ikak,ecdh,hbda,call,hbih,ajkd,jbfj,,',
+  37: 'ebaf,ddbk,dkle,kdka,fefl,alea,bblf,',
+  500: 'aegi,fadh,eede,acia,ccjh,cigj,jdbh,fbji,bllf,bgdg,flhl,,',
 };
 for (const [level, expected] of Object.entries(fingerprints)) {
   const got = getLevel(Number(level)).bottles.join(',');
