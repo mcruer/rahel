@@ -2,7 +2,7 @@
 // works offline. When VERSION changes, the phone downloads the new files and
 // throws away the old copy. Bump VERSION (and APP_VERSION in
 // shared/version.js) on every release, or Rahel will keep the old version.
-const VERSION = '0.7.4';
+const VERSION = '0.8.0';
 const CACHE = `rahel-${VERSION}`;
 
 // Every file the app needs. tests/check.mjs fails if a file is missing here.
@@ -34,6 +34,8 @@ const ASSETS = [
   'shared/version.js',
   'shared/wheel.js',
   'shared/yucky.js',
+  'shared/stats.js',
+  'shared/stats-config.js',
   'shared/photo-viewer.js',
   'water/',
   'water/index.html',
@@ -41,6 +43,8 @@ const ASSETS = [
   'water/game.js',
   'water/logic.js',
   'water/render.js',
+  'water/levels.js',
+  'water/level-list.js',
   'water/difficulty.js',
   'water/difficulty-worker.js',
   'cube/',

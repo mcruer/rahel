@@ -52,53 +52,6 @@
   font-size: 16px;
 }
 
-/* Hard levels: a warm badge on the level label, and a short banner. */
-.level-label.hard {
-  background: linear-gradient(180deg, rgba(196, 64, 92, 0.92), rgba(140, 40, 80, 0.92));
-}
-.banner {
-  position: fixed;
-  left: 50%;
-  top: 42%;
-  z-index: 30;
-  transform: translate(-50%, -50%);
-  padding: 18px 26px;
-  border-radius: 24px;
-  background: linear-gradient(180deg, rgba(196, 64, 92, 0.95), rgba(140, 40, 80, 0.95));
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
-  text-align: center;
-  pointer-events: none;
-  animation: banner 2.4s ease forwards;
-}
-.banner-title {
-  font-size: 28px;
-  font-weight: 800;
-}
-.banner-sub {
-  margin-top: 4px;
-  font-size: 15px;
-  color: rgba(255, 255, 255, 0.85);
-}
-@keyframes banner {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0.8);
-  }
-  12% {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1.04);
-  }
-  20% {
-    transform: translate(-50%, -50%) scale(1);
-  }
-  80% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
 /* Hearts next to the arrow count, and the out-of-hearts/lives cards. */
 .hearts {
   color: #ff5c7a;

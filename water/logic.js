@@ -380,6 +380,18 @@ function buildBoard(plan, rng) {
   return { level: plan.level, cap, bottles, stone, curtain, curtains, hidden, features: plan.features };
 }
 
+// Builds a solvable board from an explicit plan (used by the level-list
+// builder, tests/build-water-levels.mjs). Returns null if no solvable board
+// turned up within a few tries.
+export function buildFromPlan(plan, seed, { nodeLimit = 40000, tries = 60 } = {}) {
+  for (let attempt = 0; attempt < tries; attempt++) {
+    const def = buildBoard(plan, makeRng(`${seed}:${attempt}`));
+    if (!def) continue;
+    if (solve(def, { nodeLimit }).status === 'solved') return def;
+  }
+  return null;
+}
+
 // Returns a solvable level definition for the given level number. The same
 // level number always returns the same board.
 export function generateLevel(level, { nodeLimit = 40000 } = {}) {

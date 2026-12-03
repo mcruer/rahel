@@ -52,6 +52,7 @@ vendor/three/       A copy of three.js (r170) for the cube
 - Generation must be **seeded by the level number.** Level 37 must always be the same board, so that a feedback note that says "level 37" can be reproduced exactly.
 - Every generated level must be **verified solvable** by a solver (breadth-first or depth-first search with state de-duplication) before it is shown. If a candidate board fails, try the next seed derived from the same level number.
 - Difficulty should ramp gradually. The number of colours, the number of empty bottles, and the special mechanics below increase as levels go up. The first few levels should be gentle.
+- **Since December 3, levels 1 to 3,000 come from a fixed, ordered list** (`water/level-list.js`), placed on a sawtooth by their difficulty score (see "Difficulty cycle" below). Each level is still the same board every time. Past the list, levels are generated on the spot as before.
 
 ### Tools
 
@@ -96,9 +97,22 @@ The solver must account for all of these mechanics when it checks that a level i
 - **Empty bottles (measured on random boards):** the number of empty bottles changes difficulty a lot, as Geordie suspected. With 3 empty bottles, a 12-colour board is about as forgiving as a 7-colour board with 2 (58% of careless players finish). With 1 empty bottle, boards are only possible with few colours (about 30% of random 5-colour boards and 13% of 7-colour boards can be finished; none tested at 9 or more), and those are as hard as 11 or 12 colours with 2 empty bottles. Geordie would like the number of empty bottles to vary through the game for variety.
 - **Blind test (December 1):** Geordie played pairs with the same number of colours without knowing the scores. He found level 39 harder than 51 and level 112 harder than 126, matching the score both times. The third pair first landed on a level with mystery layers by mistake. On a replay, he found level 129 much harder than 140, matching the score. All three pairs matched. His note on mystery layers stands on its own: they make a level feel more like luck than thinking. The measures do not capture that, because the simulated players are not affected by hidden colours. If Hard levels are chosen by score, mystery layers should be counted separately.
 - **Seeing the score while playing (December 1):** Water Sort's developer tools have a "Show difficulty" switch. With it on, the end-of-level card shows the level's score, how it compares with all of levels 12 to 160 (the score means the same amount of work whatever the number of colours, so levels are compared across all colour counts, as decided December 1), and how often careless players finish. The score is worked out in the background when the level starts (`water/difficulty.js`, `water/difficulty-worker.js`), and is the same number `tests/water-difficulty.mjs` prints for that level.
-- **Next step:** design the Water Sort difficulty cycle (**TBD**: whether it copies the cube's ten-level cycle with labelled Hard levels, which levers it uses, and whether Water Sort gets hearts and lives).
+- **Next step:** done December 3, see "Difficulty cycle" below.
 
-### Parked: ordering levels and new mechanics (discussed December 1, on hold)
+### Difficulty cycle (decided December 3, built)
+
+Geordie's decisions: copy the cube's cycle, use the existing mechanics for now, and give mystery levels a fixed bump.
+
+- **Cycles of ten levels,** as in the cube: difficulty climbs through each run of ten to a **Hard level** on every tenth level (10, 20, 30, ...), then drops back to a breather. Hard levels are labelled the same way as the cube's: a red level pill reading "Level 30 · Hard", a short "Hard level" banner when it starts, and "Hard level 30 complete!" on the win card.
+- **How the levels were placed:** `tests/build-water-levels.mjs` made several candidate boards for every level (40 for Hard levels), mixing 4 to 12 colours, 1 to 3 empty bottles, and stone, curtains and mystery layers. It scored every candidate with the trial-and-error score and gave each level the candidate closest to its target, with small penalties for repeating the previous level's make-up. The result is the fixed list in `water/level-list.js`, which also stores each board's score. Re-running the script gives the same list. It caches scores in `tests/.water-pool.json` (not committed), so changing only the targets is quick.
+- **The target curve:** a trend that rises from about 22 at level 12 to about 70 at level 150 and about 260 at level 3,000 (22 × (level / 12)^0.45). Within each cycle, the first level is at 0.6 times the trend, rising to 1.25 times at the ninth level. The Hard level is at 1.7 times the trend at level 10, growing to 2.5 times from level 100.
+- **Variety:** colour counts stay near the old schedule (4 to 7 early, 9 to 12 from level 141), with 3 empty bottles allowing two extra colours ("big and easy"). Boards with one empty bottle and 5 to 7 colours ("small and nasty") stay in the mix all game.
+- **Mechanics** keep their old odds. Their first appearances, which show the explanation card, are stone at level 15, curtains at level 32 (moved from 30, which is now a Hard level), and mystery layers at level 45. First appearances aim at an easy board.
+- **Mystery bump:** mystery boards count as 30% harder than their score when they are placed (`MYSTERY_BUMP` in the build script). Geordie can tune this by feel.
+- Levels 1 to 7 are the original gentle boards.
+- A board in progress from before the list is dropped once, and that level starts fresh.
+
+### Parked: new mechanics (discussed December 1; the ordering part was built December 3)
 
 Geordie asked to pause this on December 2 and come back to it. Nothing below is built yet. It records where the discussion got to.
 
@@ -130,12 +144,10 @@ Separately, the game rule that a revealed layer stays revealed after Undo was ke
 **Questions still open for Geordie:**
 - Which new mechanics to add.
 - A move limit with failure, a soft par star, or neither.
-- Whether to use the fixed list of about 3,000 levels.
-- Whether Water Sort copies the cube's ten-level cycle with labelled Hard levels.
-- How to score mystery layers.
+- Decided December 3: use the fixed list of 3,000 levels, copy the cube's ten-level cycle with labelled Hard levels, and give mystery layers a fixed 30% bump for now (the planning player stays an option).
 - Whether Water Sort gets hearts and lives. (For now, December 3, it has wheel spins for undos and the spare bottle instead.)
 
-Every new mechanic has to be generated, scored and tested before it can be placed in the order. The level generator should not change after December 4 unless Geordie decides the new order is worth changing every level once.
+Every new mechanic has to be generated, scored and tested before it can be placed in the order. After launch, only levels she has not reached yet should change: her current and past levels must stay the same.
 
 ### Feel
 
@@ -241,11 +253,23 @@ Rahel needs an easy way to tell us what she doesn't like.
 - Her name appears on the title screen.
 - A hidden birthday message is **TBD**. One idea is to unlock it at level 4, for December 4. Keep in mind that the repo is public, so anything in the code can be read by anyone who looks.
 
+## Play stats (decided December 3, built)
+
+- Geordie wanted to know how much Rahel plays. Decided: she can see the numbers herself, and she is told that Geordie gets them.
+- **On the phone:** a "Your stats" button on the home screen opens a card with time played (in all, and today), each game's level and time, levels finished and wheel spins. It says "Counted since (date), only while you are playing. Geordie gets a daily summary of these numbers ♥".
+- **Time** only counts while a game is on screen and she has touched it in the last minute (`shared/stats.js`).
+- **To Geordie:** each finished day is sent once, as one row, to a Google Form whose responses collect in a Google Sheet Geordie owns. The columns are Date, Water minutes, Cube minutes, Water level, Cube level, Water levels finished, Cube levels finished, Wheel spins and Version. A day is sent the first time the app is opened after it ends. Until the form is set up, days are kept on the phone (up to 120) and sent later.
+- **How to set up the form (for Geordie):**
+  1. Create a Google Form with nine "Short answer" questions named Date, Water minutes, Cube minutes, Water level, Cube level, Water levels finished, Cube levels finished, Wheel spins and Version. Turn off "Collect email addresses" and any sign-in requirement.
+  2. In the Responses tab, choose "Link to Sheets".
+  3. Open the form's ⋮ menu, choose "Get pre-filled link", type something different into each question (for example 1 to 9), and choose "Get link".
+  4. Paste that link to Claude, who puts the form ID and the nine entry numbers into `shared/stats-config.js`.
+
 ## Not allowed
 
-- No ads, analytics, tracking, coins, purchases, or third-party scripts.
+- No ads, coins, purchases, or third-party scripts. No analytics or tracking, except the play stats above, which Rahel can see and is told about (decided December 3).
 - Do not copy art, names, sounds, or other assets from the original games. Make our own.
-- Do not use any external network requests other than the feedback submission and (decided December 1) reading the reward wheel's content from Geordie's Google Drive.
+- Do not use any external network requests other than the feedback submission, (decided December 1) reading the reward wheel's content from Geordie's Google Drive, and (decided December 3) sending the daily play stats to Geordie's Google Form.
 
 ## Working conventions for Claude Code sessions
 
@@ -256,6 +280,7 @@ Rahel needs an easy way to tell us what she doesn't like.
 
 ## Status
 
+- **December 3, 2026 (very late):** Water Sort levels 1 to 3,000 come from a fixed list ordered by difficulty, in cycles of ten with a labelled Hard level every tenth level (every Water Sort level from 8 on changed). A "Your stats" card on the home screen, with a daily summary sent to Geordie once his form is set up (version 0.8.0).
 - **December 3, 2026 (late night):** Arrow Cube gets Water Sort's rules: hints are one supply carried across levels (5 to start, one more for every 5th level finished, then one per spin), and Restart costs a spin instead of a life (version 0.7.4).
 - **December 3, 2026 (night):** in Water Sort, each undo past the supply costs a spin, every 5th level finished earns an undo, and Restart costs a spin (version 0.7.3).
 - **December 3, 2026 (evening):** Water Sort undos are one supply carried across levels instead of 5 per level (version 0.7.2).

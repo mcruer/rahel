@@ -10,6 +10,7 @@
 // photos, two weird stories, and one each of cats, strange photos,
 // affirmations and yucky stuff (1 in 8).
 
+import { noteSpin } from './stats.js';
 import { pickReward, unlock } from './rewards.js';
 import { sfx, unlockAudio } from './sound.js';
 import { haptic } from './haptics.js';
@@ -125,8 +126,9 @@ const sliceAt = (angle) => {
 // land (for the developer tools only) makes the spin land on that category.
 // skip (also for the developer tools) goes straight to the reward, without
 // spinning: the land category, or a random slice if none is given.
-export function spinWheel({ title = 'Spin the wheel', sub = '', land = '', skip = false } = {}) {
+export function spinWheel({ title = 'Spin the wheel', sub = '', land = '', skip = false, dev = false } = {}) {
   if (!root) build();
+  if (!dev) noteSpin();
   const panel = root.querySelector('.wheel-panel');
   const rewardPanel = root.querySelector('.reward-panel');
   const wrap = root.querySelector('.wheel-wrap');

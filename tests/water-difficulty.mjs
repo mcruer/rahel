@@ -20,6 +20,7 @@
 //   moves     the fewest pours that finish the level (or "≤N" when the
 //             search ran out of room, giving the best solution found).
 import * as w from '../water/logic.js';
+import { getLevel } from '../water/levels.js';
 import { makeRng } from '../shared/rng.js';
 
 const args = process.argv.slice(2);
@@ -96,7 +97,7 @@ function withEmptyCount(def, count) {
 const pct = (x) => `${Math.round(x * 100)}%`.padStart(4);
 const rows = [];
 for (let L = from; L <= to; L++) {
-  const def = w.generateLevel(L);
+  const def = getLevel(L);
   const colours = new Set(def.bottles.join('')).size;
   const c = careless(def, `water-difficulty:${L}`);
   const f = fewestMoves(def);

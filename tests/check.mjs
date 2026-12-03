@@ -4,7 +4,8 @@
 // numbers agree, and that the service worker caches every file the app uses.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { generateLevel, createGame, pour, undo, solve, isSolved, serialize, deserialize } from '../water/logic.js';
+import { getLevel, LIST_LENGTH } from '../water/levels.js';
+import { createGame, pour, undo, solve, isSolved, serialize, deserialize } from '../water/logic.js';
 import { APP_VERSION } from '../shared/version.js';
 import * as cube from '../cube/logic.js';
 import { hashString } from '../shared/rng.js';
@@ -46,9 +47,9 @@ for (const a of assets) {
 const LEVELS = Number(process.argv[2]) || 1500;
 const t0 = Date.now();
 for (let level = 1; level <= LEVELS; level++) {
-  const a = generateLevel(level);
+  const a = getLevel(level);
   if (level % 50 === 0) {
-    const b = generateLevel(level);
+    const b = getLevel(level);
     if (JSON.stringify(a) !== JSON.stringify(b)) fail(`level ${level} is not deterministic`);
   }
   const g = createGame(a);
@@ -97,6 +98,10 @@ console.log(`Checked ${CUBE_LEVELS} cube levels.`);
 const cubeFingerprint = hashString(cube.serialize(cube.createBoard(cube.generateLevel(37))));
 if (cubeFingerprint !== CUBE_FP_37) fail(`cube level 37 changed (${cubeFingerprint}). If deliberate, bump the cube GEN_VERSION and update this test.`);
 
+// 4b. Every level in the Water Sort list is checked above when the count
+// reaches it. Past the list, the generator takes over.
+if (LEVELS < LIST_LENGTH) console.log(`(Water Sort list has ${LIST_LENGTH} levels; checked the first ${LEVELS}.)`);
+
 // 5. A few known boards, so accidental generator changes are noticed.
 const fingerprints = {
   1: 'ccbb,bccb,,',
@@ -104,8 +109,8 @@ const fingerprints = {
   500: 'ldel,ejif,ffci,cbke,ikak,ecdh,hbda,call,hbih,ajkd,jbfj,,',
 };
 for (const [level, expected] of Object.entries(fingerprints)) {
-  const got = generateLevel(Number(level)).bottles.join(',');
-  if (got !== expected) fail(`level ${level} changed to ${got}. If this was deliberate, bump GEN_VERSION and update this test.`);
+  const got = getLevel(Number(level)).bottles.join(',');
+  if (got !== expected) fail(`level ${level} changed to ${got}. If this was deliberate, update this test (levels come from water/level-list.js, then the generator).`);
 }
 
 if (failures) {

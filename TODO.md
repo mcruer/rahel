@@ -5,6 +5,7 @@ This is the running list of what is left before Rahel's birthday on **December 4
 ## Waiting on Geordie
 
 - [ ] **Choose the app's name.** "Rahel's Games" is a placeholder. `SPEC.md` (under Personalization) lists every place the name appears.
+- [ ] **Create the Google Form for the daily play stats.** `SPEC.md` (under Play stats) has a four-step recipe with the nine questions. Paste the pre-filled link to Claude. Until then, days are kept on the phone and sent later.
 - [ ] **Create the Google Form for feedback notes.** `SPEC.md` (under Feedback button) has a four-step recipe. Paste the form's pre-filled link to Claude, and Claude will connect it. Until then, notes are saved on the phone and sent later.
 - [ ] **Decide on the hidden birthday message:** what it says and how it unlocks (one idea is reaching level 4, for December 4). The repo is public, so anyone who looks at the code can read it.
 - [ ] **Decide whether water sort needs coins or a shuffle.** The current default is no coins and no shuffle.
@@ -45,7 +46,9 @@ This is the running list of what is left before Rahel's birthday on **December 4
 - [ ] Check on the iPhone that shapes now start centred after using "Go to level" (the fix for this is a best guess: the screen was measured while the keyboard was open).
 - [ ] Watch a few yellow arrows with the camera following them (levels 25, 30 and 35 have them on shapes), and judge the speed.
 - [x] Water Sort blind test: all three pairs matched the difficulty score (December 1).
-- [ ] **On hold (December 2): order Water Sort levels by difficulty and choose new mechanics.** Everything discussed so far is in SPEC.md, under "Parked: ordering levels and new mechanics".
+- [x] Order Water Sort levels by difficulty, in cycles of ten with Hard levels (December 3).
+- [ ] Play a few Water Sort cycles (for example levels 21 to 40 and 91 to 110) and say whether the Hard levels and the breathers feel right. Tune the mystery bump (30%) by feel.
+- [ ] Later: choose new Water Sort mechanics. Everything discussed is in SPEC.md, under "Parked: ordering levels and new mechanics". New mechanics can be added to levels she has not reached yet.
 - [x] Choose the hard-level peak (December 3: 2 free arrows from level 50, tighter everywhere).
 - [ ] **Dial in the wheel friction (December 3):** play a few cube and Water Sort levels and say whether the wheel comes up too often or not often enough. The dials are cube hearts (2), wheel continues per level (3), cube hints (5 to start, carried across levels, one more for every 5th level finished, one per spin), cube Restart costing a spin, Water Sort undos (5 to start, carried across levels, one more for every 5th level finished, one per spin), Restart costing a spin, the spare bottle costing a spin, and the cube's free-arrow caps.
 - [x] Build cube levels in the background, so there is no pause (December 1).

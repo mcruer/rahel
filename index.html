@@ -42,9 +42,19 @@
             <span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6" /></svg></span>
           </a>
         </nav>
+        <button class="secondary-btn stats-btn" id="stats-btn" type="button">Your stats</button>
         <footer class="footer" id="version"></footer>
       </div>
     </main>
+
+    <div class="overlay hidden" id="stats">
+      <div class="card stats-card">
+        <h2>Your stats</h2>
+        <dl class="stats-list" id="stats-list"></dl>
+        <p class="stats-note" id="stats-note"></p>
+        <button class="primary-btn" id="stats-close" type="button">Done</button>
+      </div>
+    </div>
 
     <script type="module">
       import { load } from './shared/storage.js';
@@ -52,6 +62,7 @@
       import { initFeedback } from './shared/feedback.js';
       import { registerSW } from './shared/pwa.js';
       import { readLives, msToNextLife, formatWait, MAX_LIVES } from './cube/lives.js';
+      import { summary, formatTime, flushStats } from './shared/stats.js';
 
       const water = load('water', {});
       const level = Number.isInteger(water.level) && water.level > 0 ? water.level : 1;
@@ -66,6 +77,37 @@
         button: document.getElementById('feedback-btn'),
         getContext: () => ({ game: 'home', level: '', state: '' }),
       });
+      // Your stats: what she has played, and a note that Geordie gets a
+      // daily summary (decided December 3).
+      const statsBox = document.getElementById('stats');
+      document.getElementById('stats-btn').addEventListener('click', () => {
+        const s = summary();
+        const t = s.total;
+        const rows = [
+          ['Time played', formatTime(t.water + t.cube)],
+          ['Today', formatTime(s.today.time)],
+          ['Water Sort', `Level ${level} · ${formatTime(t.water)}`],
+          ['Arrow Cube', `Level ${cubeLevel} · ${formatTime(t.cube)}`],
+          ['Levels finished', String(t.waterDone + t.cubeDone)],
+          ['Wheel spins', String(t.spins)],
+        ];
+        const list = document.getElementById('stats-list');
+        list.replaceChildren(
+          ...rows.flatMap(([k, v]) => {
+            const dt = document.createElement('dt');
+            dt.textContent = k;
+            const dd = document.createElement('dd');
+            dd.textContent = v;
+            return [dt, dd];
+          }),
+        );
+        const since = new Date(`${s.started}T12:00:00`).toLocaleDateString('en-CA', { month: 'long', day: 'numeric' });
+        document.getElementById('stats-note').textContent =
+          `Counted since ${since}, only while you are playing. Geordie gets a daily summary of these numbers ♥`;
+        statsBox.classList.remove('hidden');
+      });
+      document.getElementById('stats-close').addEventListener('click', () => statsBox.classList.add('hidden'));
+      flushStats();
       registerSW({ reloadImmediately: true });
       document.addEventListener('gesturestart', (e) => e.preventDefault());
     </script>

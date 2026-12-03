@@ -1,8 +1,9 @@
 // Water sort: the game screen. This file connects the rules (logic.js) and
 // the drawing code (render.js) to taps, animations, sounds and menus.
 
+import { getLevel } from './levels.js';
+import { trackPlayTime, noteLevelDone } from '../shared/stats.js';
 import {
-  generateLevel,
   createGame,
   cloneDef,
   pour,
@@ -56,6 +57,7 @@ const CHEERS = ['Lovely!', 'Brilliant!', 'Beautifully done!', 'Well done, Rahel!
 // State
 // ---------------------------------------------------------------------------
 
+const LEVEL_ORDER = 2; // 2 = the ordered level list (December 3)
 const progress = loadProgress();
 const S = {
   def: null, // the board as it started
@@ -84,11 +86,15 @@ const S = {
   height: 0,
 };
 
+
 function loadProgress() {
   const p = load('water', {});
   const level = Number.isInteger(p.level) && p.level >= 1 ? p.level : 1;
   const undo = p.undo && typeof p.undo === 'object' && Number.isInteger(p.undo.left) ? p.undo : null;
-  return { level, current: typeof p.current === 'string' ? p.current : null, seen: p.seen && typeof p.seen === 'object' ? p.seen : {}, undo };
+  // A board in progress from before the level list (December 3) belongs to
+  // the old order, so it is dropped and the level starts fresh.
+  const current = typeof p.current === 'string' && p.order === LEVEL_ORDER ? p.current : null;
+  return { level, current, seen: p.seen && typeof p.seen === 'object' ? p.seen : {}, undo, order: LEVEL_ORDER };
 }
 
 function saveProgress() {
@@ -103,10 +109,10 @@ function saveProgress() {
 function startLevel(level) {
   let def;
   try {
-    def = generateLevel(level);
+    def = getLevel(level);
   } catch (e) {
     console.error(e);
-    def = generateLevel(1);
+    def = getLevel(1);
   }
   let game = null;
   if (progress.current) {
@@ -145,6 +151,15 @@ function beginBoard(def, game) {
   S.tutorial = def.level <= 2 && !S.loaded && game.moves === 0;
   if (S.tutorial) showToast('Tap a bottle, then tap another bottle to pour into it.', 0);
   maybeShowIntro(def);
+  // A short "Hard level" banner when a hard level starts.
+  const banner = $('banner');
+  banner.classList.add('hidden');
+  if (def.hard && !S.loaded && game.moves === 0) {
+    void banner.offsetWidth; // restart the animation
+    banner.classList.remove('hidden');
+    clearTimeout(S.bannerTimer);
+    S.bannerTimer = setTimeout(() => banner.classList.add('hidden'), 2500);
+  }
   scheduleStuckCheck();
   if (getSettings().waterScore) requestScore(def);
   kick();
@@ -163,7 +178,9 @@ function newVis(game, i) {
 }
 
 function updateLabels() {
-  $('level-label').textContent = S.loaded ? `Loaded board` : `Level ${S.def.level}`;
+  const hard = S.def.hard && !S.loaded;
+  $('level-label').textContent = S.loaded ? `Loaded board` : `Level ${S.def.level}${hard ? ' · Hard' : ''}`;
+  $('level-label').classList.toggle('hard', !!hard);
   $('add-btn').classList.toggle('used', !!S.game.added);
   $('undo-btn').classList.toggle('used', S.game.history.length === 0);
   const left = undosLeft();
@@ -453,6 +470,7 @@ function onSolved() {
   S.earnedUndo = false;
   if (!S.loaded && S.def.level === progress.level) {
     progress.level = S.def.level + 1;
+    noteLevelDone('water', progress.level);
     if (S.def.level % UNDO_EVERY === 0) {
       progress.undo = { left: undosLeft() + 1 };
       S.earnedUndo = true;
@@ -917,7 +935,11 @@ function showWin() {
   if (!S.won) return;
   hideToast();
   $('win-title').textContent = CHEERS[Math.floor(Math.random() * CHEERS.length)];
-  $('win-sub').textContent = S.loaded ? 'Loaded board complete' : `Level ${S.def.level} complete${S.earnedUndo ? '. You earned an undo!' : ''}`;
+  $('win-sub').textContent = S.loaded
+    ? 'Loaded board complete'
+    : S.def.hard
+      ? `Hard level ${S.def.level} complete!${S.earnedUndo ? ' You earned an undo!' : ''}`
+      : `Level ${S.def.level} complete${S.earnedUndo ? '. You earned an undo!' : ''}`;
   $('next-btn').textContent = S.loaded ? `Back to level ${progress.level}` : `Level ${progress.level}`;
   showScore();
   show($('win'));
@@ -1172,6 +1194,7 @@ function init() {
     }),
   });
   registerSW();
+  trackPlayTime('water');
   startLevel(progress.level);
 
   // A small hook for automated testing in a desktop browser.

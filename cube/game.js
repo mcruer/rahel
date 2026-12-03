@@ -36,6 +36,7 @@ import { initFeedback } from '../shared/feedback.js';
 import { registerSW, reloadIfUpdatePending } from '../shared/pwa.js';
 import { spinWheel } from '../shared/wheel.js';
 import { scramble, folderIdFrom, checkDrive } from '../shared/rewards.js';
+import { trackPlayTime, noteLevelDone } from '../shared/stats.js';
 import { HEARTS, CONTINUES, START_HINTS, HINT_EVERY, readLives, loseLife, gainLife, spinsLeft, useDailySpin, msToNextLife, formatWait, refillAll } from './lives.js';
 
 const $ = (id) => document.getElementById(id);
@@ -805,6 +806,7 @@ function onCleared() {
   S.earnedHint = false;
   if (!S.loaded && S.def.level === progress.level) {
     progress.level = S.def.level + 1;
+    noteLevelDone('cube', progress.level);
     if (S.def.level % HINT_EVERY === 0) {
       progress.hint = { left: hintsLeft() + 1 };
       S.earnedHint = true;
@@ -1534,11 +1536,11 @@ function init() {
   onClick($('dev-refill'), devRefill);
   onClick($('dev-wheel'), () => {
     hide($('settings'));
-    spinWheel({ title: 'Test spin', sub: 'For testing: nothing is used up.', land: $('dev-slice').value });
+    spinWheel({ title: 'Test spin', sub: 'For testing: nothing is used up.', land: $('dev-slice').value, dev: true });
   });
   onClick($('dev-reward'), () => {
     hide($('settings'));
-    spinWheel({ title: 'Test spin', sub: '', land: $('dev-slice').value, skip: true });
+    spinWheel({ title: 'Test spin', sub: '', land: $('dev-slice').value, skip: true, dev: true });
   });
   onClick($('dev-scramble'), devScramble);
   onClick($('dev-drive'), async () => {
@@ -1560,6 +1562,7 @@ function init() {
     }),
   });
   registerSW();
+  trackPlayTime('cube');
   startLevel(progress.level);
 
   // A small hook for automated testing in a desktop browser.
