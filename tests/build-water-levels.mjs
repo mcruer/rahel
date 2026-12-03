@@ -147,7 +147,7 @@ async function main() {
             if (m.done) return resolve();
             cache[byKey.get(`${m.L}:${m.k}`)] = m.out;
             done++;
-            if (done % 2000 === 0) {
+            if (done % 500 === 0) {
               writeFileSync(cachePath, JSON.stringify(cache));
               console.log(`  ${done} of ${tasks.length} (${Math.round((Date.now() - t0) / 1000)}s)`);
             }
