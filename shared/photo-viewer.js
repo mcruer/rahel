@@ -5,7 +5,9 @@
 // shows how far along it is. Once every photo has been shown, the viewer
 // lets her browse freely: swipe left and right (or use the arrows), pinch to
 // zoom, drag to look around a zoomed photo, and double-tap to zoom in or
-// back out. The game takes care of the Continue button.
+// back out. A single tap calls onTap (the wheel uses it to hide or show the
+// buttons over the photo, like the Photos app). The game takes care of the
+// Continue button.
 //
 // All the gestures are handled here (the app turns off the browser's own
 // zooming), so they work the same on every phone.
@@ -28,7 +30,7 @@ const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r
 
 // Shows the photos in `body`. Calls onPlayed() once every photo has been
 // shown. Returns a function that stops everything.
-export function showPhotos(body, urls, { perPhotoMs, onPlayed, onProgress }) {
+export function showPhotos(body, urls, { perPhotoMs, onPlayed, onProgress, onTap }) {
   let stopped = false;
   const loads = urls.map(load); // start loading them all at once
   body.innerHTML = `
@@ -137,6 +139,7 @@ export function showPhotos(body, urls, { perPhotoMs, onPlayed, onProgress }) {
     const pts = new Map();
     let gesture = null;
     let lastTap = 0;
+    let tapTimer = null;
     const rel = (e) => {
       const r = wrap.getBoundingClientRect();
       return { x: e.clientX - r.left - r.width / 2, y: e.clientY - r.top - r.height / 2 };
@@ -209,6 +212,7 @@ export function showPhotos(body, urls, { perPhotoMs, onPlayed, onProgress }) {
         if (moved < 10 && dt < 300) {
           // A tap. Two quick taps zoom in where tapped, or back out.
           const now = performance.now();
+          clearTimeout(tapTimer);
           if (now - lastTap < 320) {
             lastTap = 0;
             if (s.scale > 1.01) resetZoom(s);
@@ -219,7 +223,11 @@ export function showPhotos(body, urls, { perPhotoMs, onPlayed, onProgress }) {
               clampPan(s);
               applyZoom(s, true);
             }
-          } else lastTap = now;
+          } else {
+            lastTap = now;
+            // A single tap, once it is clear no second tap is coming.
+            if (onTap) tapTimer = setTimeout(onTap, 330);
+          }
           if (gesture.kind === 'swipe') {
             offset = 0;
             place(true);
@@ -240,7 +248,10 @@ export function showPhotos(body, urls, { perPhotoMs, onPlayed, onProgress }) {
     wrap.addEventListener('pointercancel', onUp);
     const onResize = () => place(false);
     window.addEventListener('resize', onResize);
-    cleanup = () => window.removeEventListener('resize', onResize);
+    cleanup = () => {
+      clearTimeout(tapTimer);
+      window.removeEventListener('resize', onResize);
+    };
   };
 
   return () => {

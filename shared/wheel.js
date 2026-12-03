@@ -295,11 +295,13 @@ export function spinWheel({ title = 'Spin the wheel', sub = '', land = '', skip 
       const body = rewardPanel.querySelector('.reward-body');
       const cont = rewardPanel.querySelector('.reward-continue');
       stopTimers();
+      root.classList.remove('photos', 'chrome-hidden');
       body.innerHTML = '';
       rewardPanel.scrollTop = 0;
       cont.disabled = true;
       cont.onclick = () => {
         stopTimers();
+        root.classList.remove('photos', 'chrome-hidden');
         root.classList.add('hidden');
         resolve(cat);
       };
@@ -308,6 +310,9 @@ export function spinWheel({ title = 'Spin the wheel', sub = '', land = '', skip 
       if (reward.kind === 'image' || reward.kind === 'slides') {
         // The photos play through once, then she can browse and zoom, and
         // go back to the game whenever she likes.
+        // They fill the screen, with see-through buttons on top (a tap
+        // hides or shows the buttons).
+        root.classList.add('photos');
         const urls = reward.kind === 'image' ? [reward.url] : reward.urls;
         const ms = urls.length === 1 ? SINGLE_PHOTO_MS : RUN_PHOTO_MS;
         const secondsLeft = (photosLeft) => Math.max(1, Math.ceil((photosLeft * ms) / 1000));
@@ -315,6 +320,7 @@ export function spinWheel({ title = 'Spin the wheel', sub = '', land = '', skip 
         let stopped = false;
         const stop = showPhotos(body, urls, {
           perPhotoMs: ms,
+          onTap: () => root.classList.toggle('chrome-hidden'),
           onProgress: (photosLeft) => {
             if (!stopped) cont.textContent = `Continue (${secondsLeft(photosLeft)})`;
           },

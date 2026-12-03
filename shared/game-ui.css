@@ -443,6 +443,135 @@
   font-size: 13px;
 }
 
+/* Photo rewards fill the screen (December 3), like the Photos app: black
+   behind the photo, and see-through buttons floating on top. A tap hides or
+   shows the buttons ("chrome-hidden"). */
+.wheel-overlay.photos {
+  padding: 0;
+  background: #000;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.photos .reward-panel {
+  position: relative;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+  box-shadow: none;
+}
+.photos .reward-body,
+.photos .viewer {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+}
+.photos .viewer-frame {
+  height: 100%;
+  border-radius: 0;
+  background: transparent;
+}
+/* The floating pieces. */
+.photos .reward-label,
+.photos .viewer-bar,
+.photos .viewer-nav,
+.photos .viewer-hint,
+.photos .reward-continue {
+  position: absolute;
+  z-index: 2;
+  transition: opacity 0.25s ease;
+}
+.photos .reward-label {
+  top: calc(12px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(20, 20, 28, 0.5);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  white-space: nowrap;
+}
+.photos .viewer-bar {
+  top: calc(52px + var(--safe-top));
+  left: 14px;
+  right: 14px;
+  margin: 0;
+}
+.photos .viewer-bar span {
+  background: rgba(255, 255, 255, 0.3);
+}
+.photos .viewer-nav {
+  left: 50%;
+  bottom: calc(86px + var(--safe-bottom));
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 4px;
+  gap: 6px;
+  border-radius: 999px;
+  background: rgba(20, 20, 28, 0.45);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.photos .viewer-arrow {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+.photos .viewer-count {
+  color: #fff;
+}
+.photos .viewer-hint {
+  left: 50%;
+  bottom: calc(146px + var(--safe-bottom));
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(20, 20, 28, 0.45);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: #fff;
+  animation: hint-away 0.4s ease 4s forwards; /* fades after a few seconds */
+}
+@keyframes hint-away {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+.photos .reward-continue {
+  left: 16px;
+  right: 16px;
+  bottom: calc(16px + var(--safe-bottom));
+  width: auto;
+  max-width: 420px;
+  margin: 0 auto;
+  background: rgba(20, 20, 28, 0.5);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #fff;
+  box-shadow: none;
+}
+.photos .reward-continue:disabled {
+  opacity: 0.75;
+}
+.photos.chrome-hidden .reward-label,
+.photos.chrome-hidden .viewer-bar,
+.photos.chrome-hidden .viewer-nav,
+.photos.chrome-hidden .viewer-hint,
+.photos.chrome-hidden .reward-continue {
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* The yucky round: photos flick by, prisoners appear behind bars. */
 .yucky-stage {
   position: relative;
