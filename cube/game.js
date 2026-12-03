@@ -36,7 +36,7 @@ import { initFeedback } from '../shared/feedback.js';
 import { registerSW, reloadIfUpdatePending } from '../shared/pwa.js';
 import { spinWheel } from '../shared/wheel.js';
 import { scramble, folderIdFrom, checkDrive } from '../shared/rewards.js';
-import { HEARTS, readLives, loseLife, gainLife, spinsLeft, useDailySpin, msToNextLife, formatWait, refillAll } from './lives.js';
+import { HEARTS, CONTINUES, FREE_HINTS, HINTS_PER_SPIN, readLives, loseLife, gainLife, spinsLeft, useDailySpin, msToNextLife, formatWait, refillAll } from './lives.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('cube-canvas');
@@ -577,6 +577,14 @@ function updateLabels() {
   $('arrows-left').innerHTML = `${left === 1 ? '1 arrow left' : `${left} arrows left`}${
     S.loaded ? '' : ` <span class="hearts">${'\u2665'.repeat(hearts)}<span class="lost">${'\u2665'.repeat(HEARTS - hearts)}</span></span>`
   }`;
+  const hints = hintsLeft();
+  $('hint-label').textContent = S.loaded ? 'Hint' : hints ? `Hint (${hints})` : 'Hint \u{1F3A1}';
+}
+
+// Hints left on this level: the free ones, plus any won from the wheel.
+function hintsLeft() {
+  if (!S.board) return 0;
+  return Math.max(0, FREE_HINTS - (S.board.hintsUsed || 0)) + (S.board.hints || 0);
 }
 
 // One-time explanation cards for new things.
@@ -1142,15 +1150,16 @@ function doRestart() {
 // Hearts and lives
 // ---------------------------------------------------------------------------
 
-// Out of hearts: spin the wheel to keep going (once per level), or start
-// the level again, which uses a life.
+// Out of hearts: spin the wheel to keep going (up to CONTINUES times per
+// level), or start the level again, which uses a life.
 function showOutOfHearts() {
   if (!S.board || S.board.lost < HEARTS || anyOverlayOpen() || S.anims.length) return;
   const lives = readLives().lives;
-  const canSpin = !S.board.continued;
+  const spins = CONTINUES - (S.board.continued || 0);
+  const canSpin = spins > 0;
   $('nohearts-text').textContent = canSpin
-    ? `Spin the wheel to keep going with this board, or start the level again, which uses one of your ${lives} ${lives === 1 ? 'life' : 'lives'}.`
-    : `You have already used the wheel on this level. Starting again uses one of your ${lives} ${lives === 1 ? 'life' : 'lives'}.`;
+    ? `Spin the wheel to keep going with this board (${spins} ${spins === 1 ? 'spin' : 'spins'} left on this level), or start the level again, which uses one of your ${lives} ${lives === 1 ? 'life' : 'lives'}.`
+    : `You have used all ${CONTINUES} spins on this level. Starting again uses one of your ${lives} ${lives === 1 ? 'life' : 'lives'}.`;
   $('nohearts-spin').classList.toggle('hidden', !canSpin);
   sfx.bump();
   show($('nohearts'));
@@ -1159,7 +1168,7 @@ function showOutOfHearts() {
 async function continueWithWheel() {
   hide($('nohearts'));
   await spinWheel({ title: 'Spin to keep going', sub: 'Whatever you land on, you get your hearts back afterwards.' });
-  S.board.continued = true;
+  S.board.continued = (S.board.continued || 0) + 1;
   S.board.lost = 0;
   updateLabels();
   saveProgress();
@@ -1215,10 +1224,25 @@ async function spinForLife() {
 // Highlights an arrow that can leave right now. It prefers one that is
 // already on screen, near the middle. If none is in view (for example when
 // zoomed in on a big cube), it turns the cube to bring one into view.
-function doHint() {
-  if (S.won || !S.board) return;
+async function doHint() {
+  if (S.won || !S.board || anyOverlayOpen()) return;
   const free = freeArrows(S.board).filter((k) => !S.lifted.has(k));
   if (!free.length) return;
+  if (!S.loaded) {
+    if (!hintsLeft()) {
+      // Out of hints: a wheel spin gives more, then shows one.
+      await spinWheel({ title: 'Spin for hints', sub: `Whatever you land on, you get ${HINTS_PER_SPIN} more hints afterwards.` });
+      S.board.hints = (S.board.hints || 0) + HINTS_PER_SPIN;
+    }
+    if ((S.board.hintsUsed || 0) < FREE_HINTS) S.board.hintsUsed = (S.board.hintsUsed || 0) + 1;
+    else S.board.hints--;
+    updateLabels();
+    saveProgress();
+  }
+  showHint(free);
+}
+
+function showHint(free) {
   pivot.updateMatrixWorld();
   camera.updateMatrixWorld();
   const q = pivot.quaternion;
@@ -1373,7 +1397,8 @@ function devRefill() {
   refillAll();
   if (S.board) {
     S.board.lost = 0;
-    S.board.continued = false;
+    S.board.continued = 0;
+    S.board.hintsUsed = 0;
     updateLabels();
     saveProgress();
   }

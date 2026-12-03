@@ -23,7 +23,7 @@
 import { makeRng } from '../shared/rng.js';
 
 // Bump only if you deliberately want every cube level to change.
-export const GEN_VERSION = 5;
+export const GEN_VERSION = 6;
 
 // Directions and face normals: 0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z.
 export const DIRS = [
@@ -243,7 +243,9 @@ export function createBoard(def) {
     red: def.arrows.map(() => false),
     mistakes: 0,
     lost: 0, // hearts lost on this level (every blocked tap)
-    continued: false, // whether the wheel has been used to keep going
+    hints: 0, // hints left beyond the free ones (from wheel spins)
+    hintsUsed: 0, // hints used on this level
+    continued: 0, // how many times the wheel has been used to keep going
     owner: new Int32Array(grid.count).fill(-1),
     taps: 0,
   };
@@ -387,25 +389,26 @@ export function isHard(level) {
 
 // On the hardest levels, how many arrows can be tapped at once (at most),
 // once the game is well under way. Earlier hard levels are gentler.
-export const HARD_PEAK = 3;
-// TEMPORARY, for Geordie to compare: these hard levels use a fixed cap.
-// Level 30 (cube) and 40 (shape) have 3 arrows free at once; level 50
-// (cube) has just 2. Remove once he has chosen.
-const PEAK_TEST = { 30: 3, 40: 3, 50: 2 };
+export const HARD_PEAK = 2;
 
 // The cap on how many arrows nothing blocks, for a level. While building,
 // every new arrow must block enough others to stay within it, so at any
-// point of play only about this many arrows can be tapped. It is loose at
-// the start of each cycle of ten and tightens towards the hard level, and
-// the hard levels tighten over the whole game towards HARD_PEAK.
+// point of play only about that many arrows can be tapped. Within each
+// cycle of ten levels the cap tightens towards the hard level, and over the
+// whole game the hard levels tighten towards HARD_PEAK.
+// Tightened on December 3 (Geordie wants her to run out of hearts and spin
+// the wheel more often): caps start at level 5 instead of 10, the start of
+// each cycle is 2.5 times the hard level's cap instead of 4, and the peak is
+// 2 free arrows instead of 3, reached about twice as fast.
 export function freeCap(level) {
-  if (level < 10) return Infinity;
+  if (level < CAP_FROM) return Infinity;
   const p = ((level - 1) % 10) + 1; // 1 to 10 within the cycle
-  const peak = HARD_PEAK + (8 - HARD_PEAK) * Math.exp(-level / 40);
-  if (p === 10) return PEAK_TEST[level] ?? Math.round(peak);
-  const loose = 1 + 3 * (1 - (p - 1) / 9); // 4 at the start of a cycle, 1.3 near the end
+  const peak = HARD_PEAK + (8 - HARD_PEAK) * Math.exp(-level / 20);
+  if (p === 10) return Math.round(peak);
+  const loose = 1 + 1.5 * (1 - (p - 1) / 9); // 2.5 at the start of a cycle, 1.2 near the end
   return Math.round(peak * loose);
 }
+const CAP_FROM = 5;
 
 function exposedFaces(voxels) {
   const solid = new Set(voxels.map((v) => v.join(',')));
@@ -1064,7 +1067,9 @@ export function serialize(board) {
     red: board.red.map((r) => (r ? 1 : 0)).join(''),
     mistakes: board.mistakes,
     lost: board.lost || 0,
-    continued: board.continued ? 1 : 0,
+    hints: board.hints || 0,
+    hintsUsed: board.hintsUsed || 0,
+    continued: board.continued || 0,
   });
 }
 
@@ -1110,7 +1115,9 @@ export function deserialize(text) {
   const redText = typeof d.red === 'string' && d.red.length === arrows.length ? d.red : '';
   board.mistakes = Number.isInteger(d.mistakes) ? d.mistakes : 0;
   board.lost = Number.isInteger(d.lost) ? d.lost : 0;
-  board.continued = d.continued === 1;
+  board.hints = Number.isInteger(d.hints) ? d.hints : 0;
+  board.hintsUsed = Number.isInteger(d.hintsUsed) ? d.hintsUsed : 0;
+  board.continued = Number.isInteger(d.continued) ? d.continued : 0;
   board.arrows.forEach((a, k) => {
     board.red[k] = redText[k] === '1';
     if (removedText[k] === '1') {

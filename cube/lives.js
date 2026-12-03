@@ -1,16 +1,22 @@
 // Lives for Arrow Cube, in the style of games like it.
 //
-// - 3 hearts per level. Every blocked tap costs a heart.
-// - Out of hearts: spin the wheel once per level to keep going (hearts
-//   refill and the board is kept), or start the level again, which costs a
-//   life.
+// - 2 hearts per level (3 until December 3). Every blocked tap costs a
+//   heart.
+// - Out of hearts: spin the wheel to keep going (hearts refill and the board
+//   is kept), up to 3 times per level, or start the level again, which costs
+//   a life. Geordie wants her to land on the wheel often: it is the fun part.
 // - 5 lives. A life comes back every 30 minutes, even while the app is
 //   closed (worked out from timestamps).
 // - Out of lives: wait, or spin the wheel for a life, up to 3 times a day.
 
 import { load, save } from '../shared/storage.js';
 
-export const HEARTS = 3;
+export const HEARTS = 2;
+export const CONTINUES = 3; // wheel spins to keep going, per level
+// Hints: 2 free per level. After that, a wheel spin gives 3 more (as many
+// spins as she likes). A free, unlimited hint would make hearts pointless.
+export const FREE_HINTS = 2;
+export const HINTS_PER_SPIN = 3;
 export const MAX_LIVES = 5;
 export const REFILL_MS = 30 * 60 * 1000;
 export const DAILY_SPINS = 3;

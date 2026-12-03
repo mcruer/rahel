@@ -36,6 +36,7 @@ import {
 } from './render.js';
 import { load, save } from '../shared/storage.js';
 import { describeScore } from './difficulty.js';
+import { spinWheel } from '../shared/wheel.js';
 import { getSettings, setSetting } from '../shared/settings.js';
 import { sfx, unlockAudio } from '../shared/sound.js';
 import { haptic } from '../shared/haptics.js';
@@ -86,7 +87,8 @@ const S = {
 function loadProgress() {
   const p = load('water', {});
   const level = Number.isInteger(p.level) && p.level >= 1 ? p.level : 1;
-  return { level, current: typeof p.current === 'string' ? p.current : null, seen: p.seen && typeof p.seen === 'object' ? p.seen : {} };
+  const undo = p.undo && typeof p.undo === 'object' && Number.isInteger(p.undo.left) ? p.undo : null;
+  return { level, current: typeof p.current === 'string' ? p.current : null, seen: p.seen && typeof p.seen === 'object' ? p.seen : {}, undo };
 }
 
 function saveProgress() {
@@ -140,6 +142,8 @@ function beginBoard(def, game) {
   updateLabels();
   relayout(false);
   saveProgress();
+  if (!S.loaded && game.moves === 0 && !game.added) setUndosLeft(UNDOS);
+  updateLabels();
   S.tutorial = def.level <= 2 && !S.loaded && game.moves === 0;
   if (S.tutorial) showToast('Tap a bottle, then tap another bottle to pour into it.', 0);
   maybeShowIntro(def);
@@ -164,6 +168,44 @@ function updateLabels() {
   $('level-label').textContent = S.loaded ? `Loaded board` : `Level ${S.def.level}`;
   $('add-btn').classList.toggle('used', !!S.game.added);
   $('undo-btn').classList.toggle('used', S.game.history.length === 0);
+  const left = undosLeft();
+  $('undo-label').textContent = S.loaded ? 'Undo' : left ? `Undo (${left})` : 'Undo \u{1F3A1}';
+  $('add-label').textContent = S.loaded || S.game.added ? 'Spare bottle' : 'Spare \u{1F3A1}';
+}
+
+// ---------------------------------------------------------------------------
+// The reward wheel in Water Sort (added December 3, a first try to be tuned):
+// - Undo: 5 per level. After that, a wheel spin gives 5 more (as many spins
+//   as she likes).
+// - The spare bottle (once per level) costs a wheel spin.
+// Whatever she lands on, she gets what she spun for afterwards. Restart is
+// still free, and starts the level's undos over. Loaded boards (developer
+// tools) have no limits.
+// ---------------------------------------------------------------------------
+
+const UNDOS = 5;
+const UNDOS_PER_SPIN = 5;
+
+function undosLeft() {
+  if (S.loaded) return Infinity;
+  const u = progress.undo;
+  return u && u.level === S.def.level && Number.isInteger(u.left) ? u.left : UNDOS;
+}
+
+function setUndosLeft(n) {
+  progress.undo = { level: S.def.level, left: n };
+  save('water', progress);
+}
+
+async function spinFor(title, sub) {
+  if (S.spinning) return false;
+  S.spinning = true;
+  try {
+    await spinWheel({ title, sub });
+  } finally {
+    S.spinning = false;
+  }
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -731,11 +773,19 @@ function render() {
 // Tools: undo, restart, add bottle
 // ---------------------------------------------------------------------------
 
-function doUndo() {
-  if (S.won) return;
+async function doUndo() {
+  if (S.won || S.spinning) return;
   if (!S.game.history.length) {
     sfx.bump();
     return;
+  }
+  if (!S.loaded) {
+    if (undosLeft() <= 0) {
+      if (!(await spinFor('Spin for undos', `Whatever you land on, you get ${UNDOS_PER_SPIN} more undos afterwards.`))) return;
+      setUndosLeft(UNDOS_PER_SPIN);
+      if (S.won || !S.game.history.length) return updateLabels();
+    }
+    setUndosLeft(undosLeft() - 1);
   }
   finishAnims();
   undo(S.game);
@@ -767,12 +817,16 @@ function doRestart() {
   sfx.undo();
 }
 
-function doAdd() {
-  if (S.won) return;
+async function doAdd() {
+  if (S.won || S.spinning) return;
   if (S.game.added) {
     showToast('The spare bottle has already been used on this level.', 2500);
     sfx.bump();
     return;
+  }
+  if (!S.loaded) {
+    if (!(await spinFor('Spin for a spare bottle', 'Whatever you land on, you get the spare bottle afterwards.'))) return;
+    if (S.won || S.game.added) return;
   }
   addBottle(S.game);
   const i = S.game.bottles.length - 1;
@@ -844,7 +898,7 @@ function hide(el) {
   el.classList.add('hidden');
 }
 function anyOverlayOpen() {
-  return document.querySelector('.overlay:not(.hidden), .sheet-backdrop:not(.hidden)') !== null;
+  return document.querySelector('.overlay:not(.hidden), .sheet-backdrop:not(.hidden), .wheel-overlay:not(.hidden)') !== null;
 }
 
 function showWin() {
