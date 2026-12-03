@@ -55,8 +55,8 @@ vendor/three/       A copy of three.js (r170) for the cube
 
 ### Tools
 
-- **Undo** (changed December 3, to send her to the wheel more often): 5 free undos per level, and the button reads "Undo (4)" and so on. When they run out, the button shows "Undo 🎡", and tapping it spins the wheel ("Spin for undos") for 5 more, then undoes. The count is saved with the level and starts over on a new level or a restart.
-- **Restart level** is free, and it gives back the 5 undos.
+- **Undo** (changed December 3, to send her to the wheel more often): one supply of undos that carries over from level to level. She starts with 5, and the button reads "Undo (4)" and so on. Finishing a level, starting a new one and Restart do not refill it (refilling every level was far too easy, Geordie said). When it runs out, the button shows "Undo 🎡", and tapping it spins the wheel ("Spin for undos") for 5 more, then undoes.
+- **Restart level** is free (it does not give undos back).
 - **Add an empty bottle** is allowed once per level, and it now costs a wheel spin ("Spin for a spare bottle"). The button reads "Spare 🎡" until it is used.
 - Boards loaded from the developer tools have no limits.
 - No coins and no shuffle are needed unless Geordie decides otherwise (**TBD**).
@@ -256,8 +256,9 @@ Rahel needs an easy way to tell us what she doesn't like.
 
 ## Status
 
+- **December 3, 2026 (evening):** Water Sort undos are one supply carried across levels instead of 5 per level (version 0.7.2).
 - **December 3, 2026 (later):** 200 longer weird stories, each with its own rabbit-hole link (version 0.7.1).
-- **December 3, 2026:** harder on purpose, so she reaches the wheel more often (version 0.7.0). Arrow Cube has 2 hearts, up to 3 wheel continues per level, 2 free hints per level with 3 more per spin, and tighter levels (every cube board changed). Water Sort has 5 undos per level with 5 more per spin, and the spare bottle costs a spin.
+- **December 3, 2026:** harder on purpose, so she reaches the wheel more often (version 0.7.0). Arrow Cube has 2 hearts, up to 3 wheel continues per level, 2 free hints per level with 3 more per spin, and tighter levels (every cube board changed). Water Sort has 5 undos to start, carried from level to level, with 5 more per spin, and the spare bottle costs a spin.
 
 - **December 1, 2026 (later):** hearts, lives and the reward wheel in Arrow Cube, with built-in weird stories and Google Drive content (version 0.5.0).
 - **December 2, 2026 (later):** photo rewards play a quick run of 15, then can be browsed and zoomed (version 0.6.0).

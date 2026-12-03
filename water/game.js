@@ -142,8 +142,6 @@ function beginBoard(def, game) {
   updateLabels();
   relayout(false);
   saveProgress();
-  if (!S.loaded && game.moves === 0 && !game.added) setUndosLeft(UNDOS);
-  updateLabels();
   S.tutorial = def.level <= 2 && !S.loaded && game.moves === 0;
   if (S.tutorial) showToast('Tap a bottle, then tap another bottle to pour into it.', 0);
   maybeShowIntro(def);
@@ -175,25 +173,26 @@ function updateLabels() {
 
 // ---------------------------------------------------------------------------
 // The reward wheel in Water Sort (added December 3, a first try to be tuned):
-// - Undo: 5 per level. After that, a wheel spin gives 5 more (as many spins
-//   as she likes).
+// - Undo: one supply that carries over from level to level (changed
+//   December 3: refilling it every level was far too easy). She starts with
+//   5. Finishing a level, a new level and Restart do not refill it. Once it
+//   is empty, a wheel spin gives 5 more (as many spins as she likes).
 // - The spare bottle (once per level) costs a wheel spin.
 // Whatever she lands on, she gets what she spun for afterwards. Restart is
-// still free, and starts the level's undos over. Loaded boards (developer
-// tools) have no limits.
+// still free. Loaded boards (developer tools) have no limits.
 // ---------------------------------------------------------------------------
 
-const UNDOS = 5;
+const UNDOS = 5; // to start with
 const UNDOS_PER_SPIN = 5;
 
 function undosLeft() {
   if (S.loaded) return Infinity;
   const u = progress.undo;
-  return u && u.level === S.def.level && Number.isInteger(u.left) ? u.left : UNDOS;
+  return u && Number.isInteger(u.left) ? u.left : UNDOS;
 }
 
 function setUndosLeft(n) {
-  progress.undo = { level: S.def.level, left: n };
+  progress.undo = { left: n };
   save('water', progress);
 }
 

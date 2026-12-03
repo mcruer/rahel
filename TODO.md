@@ -47,7 +47,7 @@ This is the running list of what is left before Rahel's birthday on **December 4
 - [x] Water Sort blind test: all three pairs matched the difficulty score (December 1).
 - [ ] **On hold (December 2): order Water Sort levels by difficulty and choose new mechanics.** Everything discussed so far is in SPEC.md, under "Parked: ordering levels and new mechanics".
 - [x] Choose the hard-level peak (December 3: 2 free arrows from level 50, tighter everywhere).
-- [ ] **Dial in the wheel friction (December 3):** play a few cube and Water Sort levels and say whether the wheel comes up too often or not often enough. The dials are cube hearts (2), wheel continues per level (3), free hints (2) and hints per spin (3), Water Sort undos (5) and undos per spin (5), the spare bottle costing a spin, and the cube's free-arrow caps.
+- [ ] **Dial in the wheel friction (December 3):** play a few cube and Water Sort levels and say whether the wheel comes up too often or not often enough. The dials are cube hearts (2), wheel continues per level (3), free hints (2) and hints per spin (3), Water Sort undos (5 to start, carried across levels) and undos per spin (5), the spare bottle costing a spin, and the cube's free-arrow caps.
 - [x] Build cube levels in the background, so there is no pause (December 1).
 - [ ] Big cube levels (about 100 and up): hard levels are much tighter now (level 210: about 4 free while playing) but still have 7 to 15 free at the start. The next step would be re-routing the long "keystone" arrows.
 - [ ] Try the shape levels on the iPhone (use "Go to level" for levels 5, 10, 15 and 105), and decide whether to add more shapes.
