@@ -14,7 +14,7 @@ This is the running list of what is left before Rahel's birthday on **December 4
 - [x] Google API key made and added to the game (December 1).
 - [x] Reward folder made and its scrambled address added to the game (December 1).
 - [ ] Optional: put a link to read more in column C of the Stories sheet, for any stories you add there. Without one, the rabbit-hole button searches the web for the title.
-- [ ] **Merge the longer weird stories** from the other session (in progress, December 3).
+- [x] Merge the longer weird stories from the other session (December 3: 200 stories, version 0.7.1).
 - [ ] **Add a prisoner photo** for the yucky round: put a photo in the main rewards folder (not in a subfolder) and name it starting with "Prisoner", for example "Prisoner.jpg". Until then, a placeholder face is used.
 - [ ] **Fill the reward folders:** family photos, cat photos, strange AI-ified photos, yucky bathroom photos (your own, AI-made or freely licensed, not random internet photos), affirmations, and any extra weird stories.
 - [ ] Enter the passphrase on Rahel's phone once.
