@@ -243,8 +243,6 @@ export function createBoard(def) {
     red: def.arrows.map(() => false),
     mistakes: 0,
     lost: 0, // hearts lost on this level (every blocked tap)
-    hints: 0, // hints left beyond the free ones (from wheel spins)
-    hintsUsed: 0, // hints used on this level
     continued: 0, // how many times the wheel has been used to keep going
     owner: new Int32Array(grid.count).fill(-1),
     taps: 0,
@@ -1067,8 +1065,6 @@ export function serialize(board) {
     red: board.red.map((r) => (r ? 1 : 0)).join(''),
     mistakes: board.mistakes,
     lost: board.lost || 0,
-    hints: board.hints || 0,
-    hintsUsed: board.hintsUsed || 0,
     continued: board.continued || 0,
   });
 }
@@ -1115,8 +1111,6 @@ export function deserialize(text) {
   const redText = typeof d.red === 'string' && d.red.length === arrows.length ? d.red : '';
   board.mistakes = Number.isInteger(d.mistakes) ? d.mistakes : 0;
   board.lost = Number.isInteger(d.lost) ? d.lost : 0;
-  board.hints = Number.isInteger(d.hints) ? d.hints : 0;
-  board.hintsUsed = Number.isInteger(d.hintsUsed) ? d.hintsUsed : 0;
   board.continued = Number.isInteger(d.continued) ? d.continued : 0;
   board.arrows.forEach((a, k) => {
     board.red[k] = redText[k] === '1';

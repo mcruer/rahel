@@ -36,7 +36,7 @@ import { initFeedback } from '../shared/feedback.js';
 import { registerSW, reloadIfUpdatePending } from '../shared/pwa.js';
 import { spinWheel } from '../shared/wheel.js';
 import { scramble, folderIdFrom, checkDrive } from '../shared/rewards.js';
-import { HEARTS, CONTINUES, FREE_HINTS, HINTS_PER_SPIN, readLives, loseLife, gainLife, spinsLeft, useDailySpin, msToNextLife, formatWait, refillAll } from './lives.js';
+import { HEARTS, CONTINUES, START_HINTS, HINT_EVERY, readLives, loseLife, gainLife, spinsLeft, useDailySpin, msToNextLife, formatWait, refillAll } from './lives.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('cube-canvas');
@@ -86,6 +86,7 @@ const S = {
   won: false,
   winTimer: null,
   restartArmed: -1e9,
+  spinning: false,
   tutorial: false,
   particles: new Particles(),
   width: 0,
@@ -96,7 +97,8 @@ const S = {
 function loadProgress() {
   const p = load('cube', {});
   const level = Number.isInteger(p.level) && p.level >= 1 ? p.level : 1;
-  return { level, current: typeof p.current === 'string' ? p.current : null, seen: p.seen && typeof p.seen === 'object' ? p.seen : {} };
+  const hint = p.hint && typeof p.hint === 'object' && Number.isInteger(p.hint.left) ? p.hint : null;
+  return { level, current: typeof p.current === 'string' ? p.current : null, seen: p.seen && typeof p.seen === 'object' ? p.seen : {}, hint };
 }
 
 function saveProgress() {
@@ -579,12 +581,18 @@ function updateLabels() {
   }`;
   const hints = hintsLeft();
   $('hint-label').textContent = S.loaded ? 'Hint' : hints ? `Hint (${hints})` : 'Hint \u{1F3A1}';
+  $('restart-label').textContent = S.loaded ? 'Restart' : 'Restart \u{1F3A1}';
 }
 
-// Hints left on this level: the free ones, plus any won from the wheel.
+// Hints left: one supply that carries over from level to level.
 function hintsLeft() {
-  if (!S.board) return 0;
-  return Math.max(0, FREE_HINTS - (S.board.hintsUsed || 0)) + (S.board.hints || 0);
+  const h = progress.hint;
+  return h && Number.isInteger(h.left) ? h.left : START_HINTS;
+}
+
+function setHintsLeft(n) {
+  progress.hint = { left: Math.max(0, n) };
+  save('cube', progress);
 }
 
 // One-time explanation cards for new things.
@@ -794,7 +802,14 @@ function onTap(x, y) {
 
 function onCleared() {
   S.won = true;
-  if (!S.loaded && S.def.level === progress.level) progress.level = S.def.level + 1;
+  S.earnedHint = false;
+  if (!S.loaded && S.def.level === progress.level) {
+    progress.level = S.def.level + 1;
+    if (S.def.level % HINT_EVERY === 0) {
+      progress.hint = { left: hintsLeft() + 1 };
+      S.earnedHint = true;
+    }
+  }
   progress.current = null;
   save('cube', progress);
 }
@@ -1125,23 +1140,27 @@ function drawFx() {
 // Tools: restart and hint
 // ---------------------------------------------------------------------------
 
-function doRestart() {
-  if (S.won || !S.board) return;
+// Restart costs a wheel spin (December 3, the same as Water Sort). It never
+// costs a life: a life is only used by "Start again" when out of hearts.
+async function doRestart() {
+  if (S.won || !S.board || S.spinning || anyOverlayOpen()) return;
   if (remaining(S.board) === S.board.arrows.length && !S.board.mistakes) return;
-  // Once a heart has been lost, starting over costs a life (otherwise
-  // Restart would be a free way round running out of hearts).
-  const costs = !S.loaded && ((S.board.lost || 0) > 0 || S.board.continued);
   const now = performance.now();
   if (now - S.restartArmed > 2500) {
     S.restartArmed = now;
-    showToast(costs ? 'Starting over uses a life. Tap Restart again to start over.' : 'Tap Restart again to start this level over.', 2500);
+    showToast(S.loaded ? 'Tap Restart again to start this level over.' : 'Starting over costs a wheel spin. Tap Restart again to spin.', 2500);
     return;
   }
   S.restartArmed = -1e9;
   hideToast();
-  if (costs) {
-    failLevel();
-    return;
+  if (!S.loaded) {
+    S.spinning = true;
+    try {
+      await spinWheel({ title: 'Spin to start over', sub: 'Whatever you land on, the level starts over afterwards.' });
+    } finally {
+      S.spinning = false;
+    }
+    if (S.won) return;
   }
   beginBoard(S.def, createBoard(S.def));
 }
@@ -1225,17 +1244,21 @@ async function spinForLife() {
 // already on screen, near the middle. If none is in view (for example when
 // zoomed in on a big cube), it turns the cube to bring one into view.
 async function doHint() {
-  if (S.won || !S.board || anyOverlayOpen()) return;
+  if (S.won || !S.board || S.spinning || anyOverlayOpen()) return;
   const free = freeArrows(S.board).filter((k) => !S.lifted.has(k));
   if (!free.length) return;
   if (!S.loaded) {
-    if (!hintsLeft()) {
-      // Out of hints: a wheel spin gives more, then shows one.
-      await spinWheel({ title: 'Spin for hints', sub: `Whatever you land on, you get ${HINTS_PER_SPIN} more hints afterwards.` });
-      S.board.hints = (S.board.hints || 0) + HINTS_PER_SPIN;
+    if (hintsLeft() > 0) setHintsLeft(hintsLeft() - 1);
+    else {
+      // Out of hints: each one costs a wheel spin.
+      S.spinning = true;
+      try {
+        await spinWheel({ title: 'Spin for a hint', sub: 'Whatever you land on, you get a hint afterwards.' });
+      } finally {
+        S.spinning = false;
+      }
+      if (S.won) return updateLabels();
     }
-    if ((S.board.hintsUsed || 0) < FREE_HINTS) S.board.hintsUsed = (S.board.hintsUsed || 0) + 1;
-    else S.board.hints--;
     updateLabels();
     saveProgress();
   }
@@ -1316,7 +1339,10 @@ function showWin() {
   if (!S.won) return;
   hideToast();
   $('win-title').textContent = CHEERS[Math.floor(Math.random() * CHEERS.length)];
-  $('win-sub').textContent = S.loaded ? 'Loaded board complete' : S.board.hard ? `Hard level ${S.def.level} complete!` : `Level ${S.def.level} complete`;
+  $('win-sub').textContent =
+    S.loaded ? 'Loaded board complete'
+    : S.board.hard ? `Hard level ${S.def.level} complete!${S.earnedHint ? ' You earned a hint!' : ''}`
+    : `Level ${S.def.level} complete${S.earnedHint ? '. You earned a hint!' : ''}`;
   $('next-btn').textContent = S.loaded ? `Back to level ${progress.level}` : `Level ${progress.level}`;
   show($('win'));
   S.particles.confetti(S.width, S.height, 1, [...ARROW_COLORS, LOOP_COLOR]);
@@ -1398,7 +1424,6 @@ function devRefill() {
   if (S.board) {
     S.board.lost = 0;
     S.board.continued = 0;
-    S.board.hintsUsed = 0;
     updateLabels();
     saveProgress();
   }

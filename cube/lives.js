@@ -4,7 +4,8 @@
 //   heart.
 // - Out of hearts: spin the wheel to keep going (hearts refill and the board
 //   is kept), up to 3 times per level, or start the level again, which costs
-//   a life. Geordie wants her to land on the wheel often: it is the fun part.
+//   a life.
+// - Restart (the button) costs a wheel spin, never a life. Geordie wants her to land on the wheel often: it is the fun part.
 // - 5 lives. A life comes back every 30 minutes, even while the app is
 //   closed (worked out from timestamps).
 // - Out of lives: wait, or spin the wheel for a life, up to 3 times a day.
@@ -13,10 +14,13 @@ import { load, save } from '../shared/storage.js';
 
 export const HEARTS = 2;
 export const CONTINUES = 3; // wheel spins to keep going, per level
-// Hints: 2 free per level. After that, a wheel spin gives 3 more (as many
-// spins as she likes). A free, unlimited hint would make hearts pointless.
-export const FREE_HINTS = 2;
-export const HINTS_PER_SPIN = 3;
+// Hints (the same rules as Water Sort's undos, December 3): one supply that
+// carries over from level to level. She starts with 5 and earns one more
+// each time she first finishes a level that is a multiple of 5. Once it is
+// empty, each hint costs a wheel spin. A free, unlimited hint would make
+// hearts pointless.
+export const START_HINTS = 5;
+export const HINT_EVERY = 5;
 export const MAX_LIVES = 5;
 export const REFILL_MS = 30 * 60 * 1000;
 export const DAILY_SPINS = 3;

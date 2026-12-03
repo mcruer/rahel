@@ -74,7 +74,7 @@ for (let level = 1; level <= LEVELS; level++) {
 console.log(`Checked ${LEVELS} levels in ${((Date.now() - t0) / 1000).toFixed(1)}s.`);
 
 // The exact board of cube level 37, as a fingerprint.
-const CUBE_FP_37 = 154642696;
+const CUBE_FP_37 = 3682139123; // the saved board lost its hint fields on December 3; the arrows are unchanged
 // 4. Arrow cube levels can always be cleared, and saving round-trips.
 // Big cube levels take up to a second each to build, so the routine check
 // covers the first 300 (pass a second number to check more, e.g. 1500 600).
