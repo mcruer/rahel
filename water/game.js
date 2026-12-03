@@ -169,21 +169,24 @@ function updateLabels() {
   const left = undosLeft();
   $('undo-label').textContent = S.loaded ? 'Undo' : left ? `Undo (${left})` : 'Undo \u{1F3A1}';
   $('add-label').textContent = S.loaded || S.game.added ? 'Spare bottle' : 'Spare \u{1F3A1}';
+  $('restart-label').textContent = S.loaded ? 'Restart' : 'Restart \u{1F3A1}';
 }
 
 // ---------------------------------------------------------------------------
 // The reward wheel in Water Sort (added December 3, a first try to be tuned):
 // - Undo: one supply that carries over from level to level (changed
 //   December 3: refilling it every level was far too easy). She starts with
-//   5. Finishing a level, a new level and Restart do not refill it. Once it
-//   is empty, a wheel spin gives 5 more (as many spins as she likes).
+//   5, and earns one more each time she finishes a level that is a multiple
+//   of 5. Once it is empty, each undo costs a wheel spin.
 // - The spare bottle (once per level) costs a wheel spin.
-// Whatever she lands on, she gets what she spun for afterwards. Restart is
-// still free. Loaded boards (developer tools) have no limits.
+// - Restart costs a wheel spin.
+// Whatever she lands on, she gets what she spun for afterwards. Loaded
+// boards (developer tools) have no limits.
 // ---------------------------------------------------------------------------
 
 const UNDOS = 5; // to start with
-const UNDOS_PER_SPIN = 5;
+const UNDOS_PER_SPIN = 1;
+const UNDO_EVERY = 5; // finishing every 5th level earns an undo
 
 function undosLeft() {
   if (S.loaded) return Infinity;
@@ -447,8 +450,13 @@ function startPour(src, dst) {
 
 function onSolved() {
   S.won = true;
+  S.earnedUndo = false;
   if (!S.loaded && S.def.level === progress.level) {
     progress.level = S.def.level + 1;
+    if (S.def.level % UNDO_EVERY === 0) {
+      progress.undo = { left: undosLeft() + 1 };
+      S.earnedUndo = true;
+    }
   }
   progress.current = null;
   save('water', progress);
@@ -780,7 +788,7 @@ async function doUndo() {
   }
   if (!S.loaded) {
     if (undosLeft() <= 0) {
-      if (!(await spinFor('Spin for undos', `Whatever you land on, you get ${UNDOS_PER_SPIN} more undos afterwards.`))) return;
+      if (!(await spinFor('Spin for an undo', 'Whatever you land on, you get an undo afterwards.'))) return;
       setUndosLeft(UNDOS_PER_SPIN);
       if (S.won || !S.game.history.length) return updateLabels();
     }
@@ -800,17 +808,21 @@ async function doUndo() {
   kick();
 }
 
-function doRestart() {
-  if (S.won) return;
+async function doRestart() {
+  if (S.won || S.spinning) return;
   const now = performance.now();
   if (S.game.moves === 0 && !S.game.added) return;
   if (now - S.restartArmed > 2500) {
     S.restartArmed = now;
-    showToast('Tap Restart again to start this level over.', 2500);
+    showToast(S.loaded ? 'Tap Restart again to start this level over.' : 'Starting over costs a wheel spin. Tap Restart again to spin.', 2500);
     return;
   }
   S.restartArmed = -1e9;
   hideToast();
+  if (!S.loaded) {
+    if (!(await spinFor('Spin to start over', 'Whatever you land on, the level starts over afterwards.'))) return;
+    if (S.won) return;
+  }
   const game = createGame(S.def);
   beginBoard(S.def, game);
   sfx.undo();
@@ -905,7 +917,7 @@ function showWin() {
   if (!S.won) return;
   hideToast();
   $('win-title').textContent = CHEERS[Math.floor(Math.random() * CHEERS.length)];
-  $('win-sub').textContent = S.loaded ? 'Loaded board complete' : `Level ${S.def.level} complete`;
+  $('win-sub').textContent = S.loaded ? 'Loaded board complete' : `Level ${S.def.level} complete${S.earnedUndo ? '. You earned an undo!' : ''}`;
   $('next-btn').textContent = S.loaded ? `Back to level ${progress.level}` : `Level ${progress.level}`;
   showScore();
   show($('win'));
