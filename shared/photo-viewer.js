@@ -1,19 +1,26 @@
-// The photo viewer for the wheel's photo rewards.
+// The photo viewer for the wheel's photo rewards (reworked December 4).
 //
-// First the photos play by themselves, one after another (each one waits
-// until it has loaded, so every photo really is shown). A thin progress bar
-// shows how far along it is. Once every photo has been shown, the viewer
-// lets her browse freely: swipe left and right (or use the arrows), pinch to
-// zoom, drag to look around a zoomed photo, and double-tap to zoom in or
-// back out. A single tap calls onTap (the wheel uses it to hide or show the
-// buttons over the photo, like the Photos app). The game takes care of the
-// Continue button.
+// 1. Preview: once the photos have loaded, the viewer starts on the last
+//    photo and swipes backwards by itself, quickly, to the first one.
+// 2. Swipe through: she then has to swipe forwards through every photo, to
+//    the last one, before she can go back to the game. A bar at the top
+//    fills as she goes.
+// 3. After that she can keep browsing freely and leave whenever she likes.
+// Throughout steps 2 and 3 she can pinch to zoom, drag to look around a
+// zoomed photo, and double-tap to zoom in or back out. A single tap calls
+// onTap (the wheel uses it to hide or show the buttons over the photo, like
+// the Photos app). A single photo just shows for a while, then can be
+// zoomed.
+//
+// The game owns the Continue button: onStatus(text, done) tells it what to
+// say, and done = true means she may go back to the game.
 //
 // All the gestures are handled here (the app turns off the browser's own
 // zooming), so they work the same on every phone.
 
 const MAX_ZOOM = 4;
-const LOAD_LIMIT_MS = 6000;
+const LOAD_LIMIT_MS = 10000; // photos not loaded by then are left out
+const SLIDE_MS = 300; // how long one swipe takes to animate
 
 function load(url) {
   return new Promise((resolve) => {
@@ -26,83 +33,110 @@ function load(url) {
   });
 }
 
-const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
-
-// Shows the photos in `body`. Calls onPlayed() once every photo has been
-// shown. Returns a function that stops everything.
-export function showPhotos(body, urls, { perPhotoMs, onPlayed, onProgress, onTap }) {
+// Shows the photos in `body`. Returns a function that stops everything.
+export function showPhotos(body, urls, { perPhotoMs, onStatus, onTap }) {
   let stopped = false;
-  const loads = urls.map(load); // start loading them all at once
+  const timers = new Set();
+  const later = (fn, ms) => {
+    const t = setTimeout(() => {
+      timers.delete(t);
+      if (!stopped) fn();
+    }, ms);
+    timers.add(t);
+  };
+  let cleanup = () => {};
+
   body.innerHTML = `
     <div class="viewer">
-      <div class="viewer-frame"><p class="viewer-msg">Loading…</p></div>
-      <div class="viewer-bar"></div>
+      <div class="viewer-frame"><p class="viewer-msg">Loading the photos…</p></div>
     </div>`;
-  const frame = body.querySelector('.viewer-frame');
-  const bar = body.querySelector('.viewer-bar');
-  if (urls.length > 1) urls.forEach(() => bar.appendChild(document.createElement('span')));
-  else bar.remove();
+  const viewer = body.querySelector('.viewer');
+  const msg = body.querySelector('.viewer-msg');
+  onStatus('Loading…', false);
 
-  // ---- Playing through them once -------------------------------------------
-  const shown = [];
-  const play = async () => {
-    for (let i = 0; i < urls.length; i++) {
-      const img = await within(loads[i], LOAD_LIMIT_MS);
-      if (stopped) return;
-      if (img) {
-        img.className = 'viewer-img';
-        frame.replaceChildren(img);
-        shown.push(img);
-      }
-      if (bar.children[i]) bar.children[i].classList.add('on');
-      if (onProgress) onProgress(urls.length - i);
-      await new Promise((r) => setTimeout(r, img ? perPhotoMs : 0));
-      if (stopped) return;
-    }
-    if (!shown.length) {
-      frame.innerHTML = '<p class="viewer-msg">These would not load. Are you offline? They will be here next time.</p>';
-      onPlayed();
+  // Load them all at once, and start when every one has loaded or failed,
+  // or when time runs out (whatever has loaded by then is used).
+  const imgs = urls.map(() => null);
+  let settled = 0;
+  let started = false;
+  const start = () => {
+    if (started || stopped) return;
+    started = true;
+    const ready = imgs.filter(Boolean);
+    if (!ready.length) {
+      msg.textContent = 'These would not load. Are you offline? They will be here next time.';
+      onStatus('Back to the game', true);
       return;
     }
-    browse(shown);
-    onPlayed();
+    run(ready);
   };
-  play();
+  urls.forEach((url, i) =>
+    load(url).then((img) => {
+      imgs[i] = img;
+      settled++;
+      if (!started) msg.textContent = `Loading the photos… ${settled} of ${urls.length}`;
+      if (settled === urls.length) start();
+    }),
+  );
+  later(start, LOAD_LIMIT_MS);
 
-  // ---- Browsing freely -------------------------------------------------------
-  let cleanup = () => {};
-  const browse = (imgs) => {
-    const viewer = body.querySelector('.viewer');
+  // ---- The viewer ------------------------------------------------------------
+  const run = (list) => {
+    const n = list.length;
     viewer.classList.add('browsing');
     viewer.innerHTML = `
       <div class="viewer-frame viewer-track-wrap"><div class="viewer-track"></div></div>
+      ${n > 1 ? '<div class="viewer-bar"></div>' : ''}
       <div class="viewer-nav">
         <button class="viewer-arrow" type="button" aria-label="Previous photo">‹</button>
         <span class="viewer-count"></span>
         <button class="viewer-arrow" type="button" aria-label="Next photo">›</button>
       </div>
-      <p class="viewer-hint">Swipe to look again. Pinch or double-tap to zoom.</p>`;
+      <p class="viewer-hint hidden"></p>`;
     const wrap = viewer.querySelector('.viewer-track-wrap');
     const track = viewer.querySelector('.viewer-track');
+    const bar = viewer.querySelector('.viewer-bar');
+    const nav = viewer.querySelector('.viewer-nav');
+    const hint = viewer.querySelector('.viewer-hint');
     const [prevBtn, nextBtn] = viewer.querySelectorAll('.viewer-arrow');
     const count = viewer.querySelector('.viewer-count');
-    const slides = imgs.map((img) => {
+    if (bar) list.forEach(() => bar.appendChild(document.createElement('span')));
+    if (n === 1) nav.classList.add('hidden');
+    const slides = list.map((img) => {
+      img.className = '';
       const slide = document.createElement('div');
       slide.className = 'viewer-slide';
       slide.appendChild(img);
       track.appendChild(slide);
       return { img, scale: 1, x: 0, y: 0 };
     });
-    let index = slides.length - 1; // start on the photo she just saw
+
+    let phase = n > 1 ? 'preview' : 'single'; // then 'swipe', then 'free'
+    let index = n - 1; // the preview starts on the last photo
+    let furthest = 0; // the furthest photo reached while swiping through
     let offset = 0; // extra sideways drag while swiping, in pixels
     const width = () => wrap.clientWidth;
 
+    const showHint = (text) => {
+      hint.textContent = text;
+      hint.classList.remove('hidden');
+      // Restart the fade-out.
+      hint.style.animation = 'none';
+      void hint.offsetWidth;
+      hint.style.animation = '';
+    };
+    const status = () => {
+      if (phase === 'preview') onStatus('Preview…', false);
+      else if (phase === 'swipe') onStatus(`Swipe through ${n - 1 - furthest} more`, false);
+    };
     const place = (animate) => {
-      track.style.transition = animate ? 'transform 0.25s ease' : 'none';
+      track.style.transition = animate ? `transform ${SLIDE_MS}ms ease` : 'none';
       track.style.transform = `translateX(${-index * width() + offset}px)`;
-      count.textContent = `${index + 1} / ${slides.length}`;
-      prevBtn.disabled = index === 0;
-      nextBtn.disabled = index === slides.length - 1;
+      count.textContent = `${index + 1} / ${n}`;
+      const locked = phase === 'preview';
+      prevBtn.disabled = locked || index === 0;
+      nextBtn.disabled = locked || index === n - 1;
+      if (bar) [...bar.children].forEach((s, i) => s.classList.toggle('on', phase !== 'preview' && i <= furthest));
     };
     const applyZoom = (s, animate = false) => {
       s.img.style.transition = animate ? 'transform 0.2s ease' : 'none';
@@ -110,10 +144,8 @@ export function showPhotos(body, urls, { perPhotoMs, onPlayed, onProgress, onTap
     };
     // Keeps a zoomed photo from being dragged out of view.
     const clampPan = (s) => {
-      const w = width();
-      const h = wrap.clientHeight;
-      const maxX = ((s.scale - 1) * w) / 2;
-      const maxY = ((s.scale - 1) * h) / 2;
+      const maxX = ((s.scale - 1) * width()) / 2;
+      const maxY = ((s.scale - 1) * wrap.clientHeight) / 2;
       s.x = Math.max(-maxX, Math.min(maxX, s.x));
       s.y = Math.max(-maxY, Math.min(maxY, s.y));
     };
@@ -124,18 +156,61 @@ export function showPhotos(body, urls, { perPhotoMs, onPlayed, onProgress, onTap
       applyZoom(s, animate);
     };
     const go = (to) => {
-      const next = Math.max(0, Math.min(slides.length - 1, to));
+      const next = Math.max(0, Math.min(n - 1, to));
       if (next !== index) resetZoom(slides[index], false);
       index = next;
       offset = 0;
+      if (phase === 'swipe' && index > furthest) {
+        furthest = index;
+        if (furthest === n - 1) finish();
+      }
       place(true);
+      status();
     };
-    prevBtn.onclick = () => go(index - 1);
-    nextBtn.onclick = () => go(index + 1);
+    const finish = () => {
+      phase = 'free';
+      showHint('Swipe to look again. Pinch or double-tap to zoom.');
+      onStatus('Back to the game', true);
+    };
+    prevBtn.onclick = () => phase !== 'preview' && go(index - 1);
+    nextBtn.onclick = () => phase !== 'preview' && go(index + 1);
     place(false);
 
+    // The preview, then the swipe-through.
+    if (phase === 'single') {
+      let left = Math.ceil(perPhotoMs / 1000);
+      const tick = () => {
+        if (left <= 0) {
+          phase = 'free';
+          showHint('Pinch or double-tap to zoom.');
+          onStatus('Back to the game', true);
+          return;
+        }
+        onStatus(`Continue (${left})`, false);
+        left--;
+        later(tick, 1000);
+      };
+      tick();
+    } else {
+      status();
+      const back = () => {
+        if (index > 0) {
+          go(index - 1);
+          later(back, perPhotoMs);
+        } else {
+          phase = 'swipe';
+          furthest = 0;
+          place(false);
+          status();
+          showHint('Now swipe through them all to go back to the game.');
+        }
+      };
+      later(back, perPhotoMs);
+    }
+
     // Gestures: one finger swipes (or pans a zoomed photo), two fingers
-    // pinch, and a double tap zooms in or out.
+    // pinch, and a double tap zooms in or out. Nothing moves during the
+    // preview.
     const pts = new Map();
     let gesture = null;
     let lastTap = 0;
@@ -146,9 +221,10 @@ export function showPhotos(body, urls, { perPhotoMs, onPlayed, onProgress, onTap
     };
     const startGesture = () => {
       const s = slides[index];
-      const list = [...pts.values()];
-      if (list.length >= 2) {
-        const [a, b] = list;
+      const list2 = [...pts.values()];
+      if (phase === 'preview') gesture = list2.length === 1 ? { kind: 'tap-only', start: { ...list2[0] }, t: performance.now() } : null;
+      else if (list2.length >= 2) {
+        const [a, b] = list2;
         gesture = {
           kind: 'pinch',
           dist: Math.hypot(a.x - b.x, a.y - b.y) || 1,
@@ -157,8 +233,8 @@ export function showPhotos(body, urls, { perPhotoMs, onPlayed, onProgress, onTap
           x: s.x,
           y: s.y,
         };
-      } else if (list.length === 1) {
-        gesture = { kind: s.scale > 1.01 ? 'pan' : 'swipe', start: { ...list[0] }, x: s.x, y: s.y, t: performance.now() };
+      } else if (list2.length === 1) {
+        gesture = { kind: s.scale > 1.01 ? 'pan' : 'swipe', start: { ...list2[0] }, x: s.x, y: s.y, t: performance.now() };
       } else gesture = null;
     };
     const onDown = (e) => {
@@ -175,9 +251,9 @@ export function showPhotos(body, urls, { perPhotoMs, onPlayed, onProgress, onTap
       if (!pts.has(e.pointerId) || !gesture) return;
       pts.set(e.pointerId, rel(e));
       const s = slides[index];
-      const list = [...pts.values()];
-      if (gesture.kind === 'pinch' && list.length >= 2) {
-        const [a, b] = list;
+      const list2 = [...pts.values()];
+      if (gesture.kind === 'pinch' && list2.length >= 2) {
+        const [a, b] = list2;
         const dist = Math.hypot(a.x - b.x, a.y - b.y);
         const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
         const scale = Math.max(1, Math.min(MAX_ZOOM, (gesture.scale * dist) / gesture.dist));
@@ -189,14 +265,14 @@ export function showPhotos(body, urls, { perPhotoMs, onPlayed, onProgress, onTap
         clampPan(s);
         applyZoom(s);
       } else if (gesture.kind === 'pan') {
-        s.x = gesture.x + (list[0].x - gesture.start.x);
-        s.y = gesture.y + (list[0].y - gesture.start.y);
+        s.x = gesture.x + (list2[0].x - gesture.start.x);
+        s.y = gesture.y + (list2[0].y - gesture.start.y);
         clampPan(s);
         applyZoom(s);
       } else if (gesture.kind === 'swipe') {
-        offset = list[0].x - gesture.start.x;
+        offset = list2[0].x - gesture.start.x;
         // Resist past the first and last photo.
-        if ((index === 0 && offset > 0) || (index === slides.length - 1 && offset < 0)) offset /= 3;
+        if ((index === 0 && offset > 0) || (index === n - 1 && offset < 0)) offset /= 3;
         place(false);
       }
     };
@@ -210,10 +286,11 @@ export function showPhotos(body, urls, { perPhotoMs, onPlayed, onProgress, onTap
         const dt = performance.now() - gesture.t;
         const moved = Math.abs(dx) + Math.abs(p.y - gesture.start.y);
         if (moved < 10 && dt < 300) {
-          // A tap. Two quick taps zoom in where tapped, or back out.
+          // A tap. Two quick taps zoom in where tapped, or back out (not
+          // during the preview).
           const now = performance.now();
           clearTimeout(tapTimer);
-          if (now - lastTap < 320) {
+          if (now - lastTap < 320 && gesture.kind !== 'tap-only') {
             lastTap = 0;
             if (s.scale > 1.01) resetZoom(s);
             else {
@@ -256,6 +333,7 @@ export function showPhotos(body, urls, { perPhotoMs, onPlayed, onProgress, onTap
 
   return () => {
     stopped = true;
+    timers.forEach(clearTimeout);
     cleanup();
   };
 }

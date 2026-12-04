@@ -77,6 +77,7 @@ const S = {
   won: false,
   winTimer: null,
   restartArmed: -1e9,
+  undoArmed: -1e9,
   tapQueue: [], // taps waiting for a bottle that is still finishing a pour
   pendingHaptic: null,
   tutorial: false,
@@ -194,26 +195,56 @@ function updateLabels() {
 // - Undo: one supply that carries over from level to level (changed
 //   December 3: refilling it every level was far too easy). She starts with
 //   5, and earns one more each time she finishes a level that is a multiple
-//   of 5. Once it is empty, each undo costs a wheel spin.
+//   of 5. While she has fewer than 5, a free one comes back every 2 hours
+//   (December 4), even with the app closed. Once it is empty, each undo
+//   costs a wheel spin (after a second tap, so she can choose to wait).
 // - The spare bottle (once per level) costs a wheel spin.
 // - Restart costs a wheel spin.
 // Whatever she lands on, she gets what she spun for afterwards. Loaded
 // boards (developer tools) have no limits.
 // ---------------------------------------------------------------------------
 
-const UNDOS = 5; // to start with
+const UNDOS = 5; // to start with, and the most that come back by waiting
 const UNDOS_PER_SPIN = 1;
 const UNDO_EVERY = 5; // finishing every 5th level earns an undo
+const UNDO_REFILL_MS = 2 * 60 * 60 * 1000; // a free undo every 2 hours
+
+// The supply, with any free undos that have come back since `at`. While
+// the supply is 5 or more, the clock does not run.
+function undoState() {
+  const u = progress.undo;
+  let left = u && Number.isInteger(u.left) ? u.left : UNDOS;
+  let at = u && Number.isFinite(u.at) ? u.at : Date.now();
+  const now = Date.now();
+  if (left >= UNDOS) at = now;
+  else {
+    const back = Math.floor((now - at) / UNDO_REFILL_MS);
+    if (back > 0) {
+      left = Math.min(UNDOS, left + back);
+      at = left >= UNDOS ? now : at + back * UNDO_REFILL_MS;
+    }
+  }
+  return { left, at };
+}
 
 function undosLeft() {
   if (S.loaded) return Infinity;
-  const u = progress.undo;
-  return u && Number.isInteger(u.left) ? u.left : UNDOS;
+  return undoState().left;
 }
 
 function setUndosLeft(n) {
-  progress.undo = { left: n };
+  const { left, at } = undoState();
+  // Dropping below 5 starts the clock for the next free one.
+  progress.undo = { left: Math.max(0, n), at: left >= UNDOS ? Date.now() : at };
   save('water', progress);
+}
+
+// How long until the next free undo, as "1 h 20 min" or "35 min".
+function nextUndoWait() {
+  const { left, at } = undoState();
+  if (left >= UNDOS) return '';
+  const m = Math.max(1, Math.ceil((at + UNDO_REFILL_MS - Date.now()) / 60000));
+  return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`;
 }
 
 async function spinFor(title, sub) {
@@ -472,7 +503,7 @@ function onSolved() {
     progress.level = S.def.level + 1;
     noteLevelDone('water', progress.level);
     if (S.def.level % UNDO_EVERY === 0) {
-      progress.undo = { left: undosLeft() + 1 };
+      setUndosLeft(undosLeft() + 1);
       S.earnedUndo = true;
     }
   }
@@ -806,6 +837,16 @@ async function doUndo() {
   }
   if (!S.loaded) {
     if (undosLeft() <= 0) {
+      // Out of undos: the first tap says when a free one comes back, and a
+      // second tap spins the wheel for one.
+      const now = performance.now();
+      if (now - S.undoArmed > 2500) {
+        S.undoArmed = now;
+        showToast(`Out of undos. A free one comes back in ${nextUndoWait()}. Tap Undo again to spin for one now.`, 2500);
+        return;
+      }
+      S.undoArmed = -1e9;
+      hideToast();
       if (!(await spinFor('Spin for an undo', 'Whatever you land on, you get an undo afterwards.'))) return;
       setUndosLeft(UNDOS_PER_SPIN);
       if (S.won || !S.game.history.length) return updateLabels();
@@ -1195,6 +1236,10 @@ function init() {
   });
   registerSW();
   trackPlayTime('water');
+  // Free undos come back over time, so the Undo label is refreshed now and
+  // then, and whenever the app comes back to the front.
+  setInterval(() => S.game && updateLabels(), 30000);
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && S.game && updateLabels());
   startLevel(progress.level);
 
   // A small hook for automated testing in a desktop browser.

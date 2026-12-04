@@ -110,10 +110,10 @@ function drawWheel(canvas, angle, highlight = -1) {
   g.stroke();
 }
 
-// How long each photo shows: a single photo (cats), and each photo in a run
-// of family or strange photos.
+// How long a single photo shows before Continue unlocks, and how long each
+// photo shows in the quick backwards preview of a run of photos.
 const SINGLE_PHOTO_MS = 4000;
-const RUN_PHOTO_MS = 1000;
+const RUN_PHOTO_MS = 600;
 
 // The slice under the pointer (at the top) for a given wheel angle.
 const sliceAt = (angle) => {
@@ -308,26 +308,21 @@ export function spinWheel({ title = 'Spin the wheel', sub = '', land = '', skip 
       let wait = 1;
       let readToEnd = false;
       if (reward.kind === 'image' || reward.kind === 'slides') {
-        // The photos play through once, then she can browse and zoom, and
-        // go back to the game whenever she likes.
-        // They fill the screen, with see-through buttons on top (a tap
-        // hides or shows the buttons).
+        // A quick preview that swipes backwards through the photos, then
+        // she swipes forwards through every one to get back to the game
+        // (December 4). They fill the screen, with see-through buttons on
+        // top (a tap hides or shows the buttons).
         root.classList.add('photos');
         const urls = reward.kind === 'image' ? [reward.url] : reward.urls;
         const ms = urls.length === 1 ? SINGLE_PHOTO_MS : RUN_PHOTO_MS;
-        const secondsLeft = (photosLeft) => Math.max(1, Math.ceil((photosLeft * ms) / 1000));
-        cont.textContent = `Continue (${secondsLeft(urls.length)})`;
         let stopped = false;
         const stop = showPhotos(body, urls, {
           perPhotoMs: ms,
           onTap: () => root.classList.toggle('chrome-hidden'),
-          onProgress: (photosLeft) => {
-            if (!stopped) cont.textContent = `Continue (${secondsLeft(photosLeft)})`;
-          },
-          onPlayed: () => {
+          onStatus: (text, done) => {
             if (stopped) return;
-            cont.disabled = false;
-            cont.textContent = 'Back to the game';
+            cont.textContent = text;
+            cont.disabled = !done;
           },
         });
         stopTimers = () => {

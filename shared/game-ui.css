@@ -506,6 +506,9 @@
 .photos .viewer-bar span {
   background: rgba(255, 255, 255, 0.3);
 }
+.photos .viewer-bar span.on {
+  background: var(--accent);
+}
 .photos .viewer-nav {
   left: 50%;
   bottom: calc(86px + var(--safe-bottom));

@@ -94,12 +94,22 @@ export async function unlock(passphrase) {
 const API = 'https://www.googleapis.com/drive/v3/files';
 const LIST_TTL = 6 * 60 * 60 * 1000; // refresh the lists every six hours
 
+// Drive gives at most 1,000 files per request, so this follows Drive's
+// "next page" token until it has them all (up to 20,000 per folder).
 async function listFolder(id) {
   const q = encodeURIComponent(`'${id}' in parents and trashed = false`);
-  const url = `${API}?q=${q}&fields=files(id,name,mimeType)&pageSize=1000&key=${REWARDS.apiKey}`;
-  const res = await fetchWithin(url, 12000);
-  if (!res.ok) throw new Error(`Drive said ${res.status}`);
-  return (await res.json()).files || [];
+  const files = [];
+  let token = '';
+  for (let page = 0; page < 20; page++) {
+    const url = `${API}?q=${q}&fields=nextPageToken,files(id,name,mimeType)&pageSize=1000&key=${REWARDS.apiKey}${token ? `&pageToken=${encodeURIComponent(token)}` : ''}`;
+    const res = await fetchWithin(url, 12000);
+    if (!res.ok) throw new Error(`Drive said ${res.status}`);
+    const data = await res.json();
+    files.push(...(data.files || []));
+    token = data.nextPageToken || '';
+    if (!token) break;
+  }
+  return files;
 }
 
 // Reads a Google Sheet as rows. Tries Drive's export first, then the
