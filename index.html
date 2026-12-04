@@ -42,7 +42,10 @@
             <span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6" /></svg></span>
           </a>
         </nav>
-        <button class="secondary-btn stats-btn" id="stats-btn" type="button">Your stats</button>
+        <div class="home-buttons">
+          <button class="secondary-btn stats-btn hidden" id="letter-btn" type="button">💌 Birthday letter</button>
+          <button class="secondary-btn stats-btn" id="stats-btn" type="button">Your stats</button>
+        </div>
         <footer class="footer" id="version"></footer>
       </div>
     </main>
@@ -63,8 +66,18 @@
       <div class="card gate-card hidden" id="gate-done">
         <div class="gate-icon" aria-hidden="true">🎉</div>
         <h2>Happy birthday, Rahel!</h2>
-        <p id="gate-message">Your present is unlocked. Have fun!</p>
+        <div class="letter-text" id="gate-letter">Opening your letter…</div>
         <button class="primary-btn" id="gate-play" type="button">Let’s play</button>
+      </div>
+    </div>
+
+    <!-- The birthday letter, from the Google Doc in Geordie's Drive folder
+         (never stored in this public code). -->
+    <div class="overlay hidden" id="letter">
+      <div class="card gate-card">
+        <div class="gate-icon" aria-hidden="true">💌</div>
+        <div class="letter-text" id="letter-text"></div>
+        <button class="primary-btn" id="letter-close" type="button">Done</button>
       </div>
     </div>
 
@@ -131,6 +144,28 @@
       document.getElementById('stats-close').addEventListener('click', () => statsBox.classList.add('hidden'));
       flushStats();
 
+      // The birthday letter (December 4): read from Drive after the
+      // password, and kept on the phone so it opens any time after.
+      const NO_LETTER = 'Your present is unlocked. Have fun!';
+      async function showLetter(box) {
+        const { savedLetter, fetchLetter } = await import('./shared/rewards.js');
+        const saved = savedLetter();
+        if (saved) box.textContent = saved;
+        const fresh = await fetchLetter();
+        box.textContent = fresh || saved || NO_LETTER;
+      }
+      const letterBtn = document.getElementById('letter-btn');
+      const letterBox = document.getElementById('letter');
+      if (load('rewards.root', '') || load('rewards.letter', {}).text) letterBtn.classList.remove('hidden');
+      letterBtn.addEventListener('click', () => {
+        const box = document.getElementById('letter-text');
+        box.textContent = load('rewards.letter', {}).text || 'Opening your letter…';
+        box.scrollTop = 0;
+        letterBox.classList.remove('hidden');
+        showLetter(box);
+      });
+      document.getElementById('letter-close').addEventListener('click', () => letterBox.classList.add('hidden'));
+
       // The birthday password (December 4). Until the secret word has been
       // typed in, the home screen asks for it first. It unlocks the photos
       // in Geordie's Drive folder, so the wheel never has to ask.
@@ -149,6 +184,8 @@
             input.blur();
             document.getElementById('gate-form').parentElement.classList.add('hidden');
             document.getElementById('gate-done').classList.remove('hidden');
+            letterBtn.classList.remove('hidden');
+            showLetter(document.getElementById('gate-letter'));
           } else {
             note.textContent = 'Nope, that’s not it. Try again.';
             input.select();

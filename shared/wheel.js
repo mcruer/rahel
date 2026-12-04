@@ -6,16 +6,20 @@
 // longer. Where it stops is still chosen fairly: the slice is picked first,
 // and the spin is aimed at it.
 //
-// The slices are drawn at their real odds, so what she sees is what she
-// gets: two family photos, two weird stories, and one each of cats and
-// strange photos (affirmations were taken off on December 4, until Geordie
-// has written some). Yucky stuff changes size (decided December 4):
-// - it is not on the wheel until she has landed on every other kind at
-//   least once,
-// - then it is a full-size slice (1 in 7) until she has landed on it 3
-//   times,
-// - after that it shrinks to a sliver (about 3%).
-
+// The wheel always looks the same: five equal slices (decided December 4,
+// because a wheel that changes shape would be confusing). The real odds are
+// set here, separately from how it looks, and the spin is aimed at the
+// chosen slice:
+//   Family photos 17.5%, Weird (AI-ified photos) 17.5%, Cute (cats) 25%,
+//   Rabbit Hole (the stories) 40%.
+// Yucky stuff takes an equal share from each of the three groups (Family
+// and Weird together, Cute, and Rabbit Hole):
+// - 0% until she has landed on every other kind at least once,
+// - then 20% until she has landed on it 3 times,
+// - then 3%.
+// The category names in the code are the old ones: 'strange' is Weird (the
+// AI-ified photos, in the Drive folder "Strange"), 'cats' is Cute, and
+// 'weird' is Rabbit Hole (the stories).
 import { noteSpin } from './stats.js';
 import { load, save } from './storage.js';
 import { pickReward, unlock } from './rewards.js';
@@ -26,16 +30,17 @@ import { showPhotos } from './photo-viewer.js';
 
 const SLICES = [
   { cat: 'family', label: 'Family', icon: '\u{1F4F8}', color: '#ff9f7a' },
-  { cat: 'weird', label: 'Weird', icon: '\u{1F9DF}', color: '#9b7bff' },
-  { cat: 'cats', label: 'Cats', icon: '\u{1F431}', color: '#ffd166' },
+  { cat: 'weird', label: 'Rabbit Hole', icon: '\u{1F407}', color: '#9b7bff' },
+  { cat: 'cats', label: 'Cute', icon: '\u{1F431}', color: '#ffd166' },
   { cat: 'yucky', label: 'Yucky', icon: '\u{1F6BD}', color: '#8a8f5a' },
-  { cat: 'strange', label: 'Strange', icon: '\u{1F916}', color: '#6fc3ff' },
-  { cat: 'family', label: 'Family', icon: '\u{1F4F8}', color: '#ff8fb0' },
-  { cat: 'weird', label: 'Weird', icon: '\u{1F9DF}', color: '#b48cff' },
+  { cat: 'strange', label: 'Weird', icon: '\u{1F916}', color: '#6fc3ff' },
 ];
 const TAU = Math.PI * 2;
-const YUCKY_FULL_TIMES = 3; // landings at full size before it shrinks
-const YUCKY_SMALL_SHARE = 0.03;
+const ODDS = { family: 17.5, strange: 17.5, cats: 25, weird: 40 }; // before yucky
+const GROUPS = [['family', 'strange'], ['cats'], ['weird']]; // yucky takes equally from each
+const YUCKY_FULL = 20; // percent, until she has landed on it 3 times
+const YUCKY_FULL_TIMES = 3;
+const YUCKY_SMALL = 3; // percent, after that
 
 // How many times she has landed on each kind (real spins only).
 const landedCounts = () => load('wheel.landed', {});
@@ -45,27 +50,30 @@ function countLanding(cat) {
   save('wheel.landed', c);
 }
 
-// The wheel as it is right now: each slice with its start angle and size.
-// Test spins from the developer tools always show the full wheel.
-export function wheelLayout(full = false) {
+// The chance of each kind right now, in percent. Test spins from the
+// developer tools use the 20% stage, so yucky can always be tested.
+export function currentOdds(test = false) {
   const counts = landedCounts();
-  const others = [...new Set(SLICES.map((sl) => sl.cat).filter((c) => c !== 'yucky'))];
-  const otherSlices = SLICES.filter((sl) => sl.cat !== 'yucky').length;
-  let yucky = 1;
-  if (full) yucky = 1;
-  else if (others.some((c) => !counts[c])) yucky = 0;
-  else if ((counts.yucky || 0) >= YUCKY_FULL_TIMES) yucky = (YUCKY_SMALL_SHARE * otherSlices) / (1 - YUCKY_SMALL_SHARE);
-  const list = SLICES.filter((sl) => sl.cat !== 'yucky' || yucky > 0);
-  const weights = list.map((sl) => (sl.cat === 'yucky' ? yucky : 1));
-  const total = weights.reduce((a, b) => a + b, 0);
-  let a0 = 0;
-  return list.map((sl, i) => {
-    const size = (weights[i] / total) * TAU;
-    const out = { ...sl, a0, size, weight: weights[i] };
-    a0 += size;
-    return out;
-  });
+  let yucky = YUCKY_FULL;
+  if (test) yucky = YUCKY_FULL;
+  else if (Object.keys(ODDS).some((c) => !counts[c])) yucky = 0;
+  else if ((counts.yucky || 0) >= YUCKY_FULL_TIMES) yucky = YUCKY_SMALL;
+  const odds = { yucky };
+  for (const group of GROUPS) {
+    const total = group.reduce((a, c) => a + ODDS[c], 0);
+    const after = total - yucky / GROUPS.length;
+    for (const c of group) odds[c] = (ODDS[c] / total) * after;
+  }
+  return odds;
 }
+
+// The wheel: equal slices, each with its start angle, size and chance.
+export function wheelLayout(test = false) {
+  const odds = currentOdds(test);
+  const size = TAU / SLICES.length;
+  return SLICES.map((sl, i) => ({ ...sl, a0: i * size, size, weight: odds[sl.cat] }));
+}
+
 // Turning speeds are in radians a second (about 6.3 is one turn a second).
 const MIN_SPEED = 5; // slower than this when she lets go is not a spin
 const MAX_SPEED = 30; // a swipe faster than this counts as this fast
@@ -139,8 +147,17 @@ function drawWheel(canvas, angle, layout, highlight = -1) {
       g.font = `${Math.round(r * 0.17)}px -apple-system, system-ui, sans-serif`;
       g.fillText(s.icon, r - 14, 0);
       g.fillStyle = 'rgba(40,20,50,0.85)';
-      g.font = `700 ${Math.round(r * 0.1)}px -apple-system, system-ui, sans-serif`;
-      g.fillText(s.label, r - 14 - r * 0.2, 1);
+      // The label sits between the hub and the icon, shrunk to fit if long.
+      const end = r - 14 - r * 0.26;
+      const room = end - r * 0.17;
+      let px = Math.round(r * 0.1);
+      g.font = `700 ${px}px -apple-system, system-ui, sans-serif`;
+      const w = g.measureText(s.label).width;
+      if (w > room) {
+        px = Math.max(8, Math.floor((px * room) / w));
+        g.font = `700 ${px}px -apple-system, system-ui, sans-serif`;
+      }
+      g.fillText(s.label, end, 1);
     }
     g.restore();
   });
@@ -279,7 +296,7 @@ export function spinWheel({ title = 'Spin the wheel', sub = '', land = '', skip 
       state = 'spinning';
       haptic('light');
       hint.classList.add('hidden');
-      // Choose the slice fairly first (by its size), then aim the spin at it.
+      // Choose the slice first (by its odds), then aim the spin at it.
       let target = 0;
       let roll = Math.random() * layout.reduce((a, s) => a + s.weight, 0);
       while (target < layout.length - 1 && roll >= layout[target].weight) roll -= layout[target++].weight;

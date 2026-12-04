@@ -12,11 +12,11 @@ import { load, save } from './storage.js';
 
 export const CATEGORIES = {
   family: { label: 'Family photo', folder: 'family', kind: 'image' },
-  cats: { label: 'Cat photo', folder: 'cats', kind: 'image' },
-  strange: { label: 'Strange photo', folder: 'strange', kind: 'image' },
+  cats: { label: 'Cute photo', folder: 'cats', kind: 'image' },
+  strange: { label: 'Weird photo', folder: 'strange', kind: 'image' },
   yucky: { label: 'Yucky stuff', folder: 'yucky', kind: 'image' },
   affirmation: { label: 'Affirmation', sheet: 'affirmations', kind: 'text' },
-  weird: { label: 'Weird stuff', sheet: 'stories', kind: 'text' },
+  weird: { label: 'Rabbit Hole', sheet: 'stories', kind: 'text' },
 };
 
 const EMPTY = {
@@ -174,6 +174,41 @@ function parseCsv(text) {
   return rows.filter((r) => r.some((c) => c.trim()));
 }
 
+// ---------------------------------------------------------------------------
+// The birthday letter (December 4): a Google Doc named "Birthday letter" in
+// the main folder. It is read after the password, kept on the phone so it
+// still opens offline, and refreshed whenever the lists are.
+// ---------------------------------------------------------------------------
+
+const isLetter = (f) => f.name.trim().toLowerCase().startsWith('birthday letter');
+
+async function readLetter(file) {
+  const url =
+    file.mimeType === 'application/vnd.google-apps.document'
+      ? `${API}/${file.id}/export?mimeType=text%2Fplain&key=${REWARDS.apiKey}`
+      : `${API}/${file.id}?alt=media&key=${REWARDS.apiKey}`;
+  const res = await fetchWithin(url, 12000);
+  if (!res.ok) throw new Error(`Drive said ${res.status}`);
+  const text = (await res.text()).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
+  if (text) save('rewards.letter', { text, at: Date.now() });
+  return text;
+}
+
+// The letter as last read, or '' if it has never been read.
+export const savedLetter = () => load('rewards.letter', {}).text || '';
+
+// Reads the letter from Drive (falling back to the saved copy).
+export async function fetchLetter() {
+  const root = load('rewards.root', '');
+  if (!root || !isConfigured()) return savedLetter();
+  try {
+    const file = (await listFolder(root)).find(isLetter);
+    return file ? await readLetter(file) : savedLetter();
+  } catch (e) {
+    return savedLetter();
+  }
+}
+
 // Everything available in Drive, by category, kept for six hours (and used
 // as is when offline).
 async function driveLists(force = false) {
@@ -195,6 +230,8 @@ async function driveLists(force = false) {
   // starts with "prisoner" (for example "Prisoner.jpg").
   const prisoner = top.find((f) => f.mimeType.startsWith('image/') && f.name.trim().toLowerCase().startsWith('prisoner'));
   lists.prisoner = prisoner ? prisoner.id : '';
+  const letter = top.find(isLetter);
+  if (letter) readLetter(letter).catch(() => {});
   lastProblems = {};
   // Each folder and sheet is read on its own, so one problem cannot stop
   // the others (a category that fails keeps what it had before).

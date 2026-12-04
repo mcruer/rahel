@@ -199,11 +199,19 @@
 }
 
 /* Your stats */
+.home-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 18px;
+}
 .stats-btn {
-  display: block;
-  margin: 18px auto 0;
   padding: 10px 22px;
   font-size: 15px;
+}
+.stats-btn.hidden {
+  display: none;
 }
 .stats-list {
   display: grid;
@@ -254,4 +262,20 @@
   margin: 0 0 12px;
   color: var(--warn);
   font-size: 15px;
+}
+
+/* The birthday letter: Geordie's words, kept as he wrote them. */
+.letter-text {
+  max-height: min(58vh, 520px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 14px 0 18px;
+  padding: 2px 4px;
+  text-align: left;
+  white-space: pre-wrap;
+  font-size: 17px;
+  line-height: 1.5;
+  color: var(--ink);
+  -webkit-user-select: text;
+  user-select: text;
 }
