@@ -37,7 +37,7 @@ import { registerSW, reloadIfUpdatePending } from '../shared/pwa.js';
 import { spinWheel } from '../shared/wheel.js';
 import { scramble, folderIdFrom, checkDrive } from '../shared/rewards.js';
 import { trackPlayTime, noteLevelDone } from '../shared/stats.js';
-import { HEARTS, CONTINUES, START_HINTS, HINT_EVERY, readLives, loseLife, gainLife, spinsLeft, useDailySpin, msToNextLife, formatWait, refillAll } from './lives.js';
+import { HEARTS, CONTINUES, START_HINTS, HINT_EVERY, HINT_REFILL_MS, readLives, loseLife, gainLife, spinsLeft, useDailySpin, msToNextLife, formatWait, refillAll } from './lives.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('cube-canvas');
@@ -87,6 +87,7 @@ const S = {
   won: false,
   winTimer: null,
   restartArmed: -1e9,
+  hintArmed: -1e9,
   spinning: false,
   tutorial: false,
   particles: new Particles(),
@@ -585,14 +586,41 @@ function updateLabels() {
   $('restart-label').textContent = S.loaded ? 'Restart' : 'Restart \u{1F3A1}';
 }
 
-// Hints left: one supply that carries over from level to level.
-function hintsLeft() {
+// Hints left: one supply that carries over from level to level, with any
+// free hints that have come back since `at` (one every 2 hours while she
+// has fewer than 5; the clock does not run at 5 or more).
+function hintState() {
   const h = progress.hint;
-  return h && Number.isInteger(h.left) ? h.left : START_HINTS;
+  let left = h && Number.isInteger(h.left) ? h.left : START_HINTS;
+  let at = h && Number.isFinite(h.at) ? h.at : Date.now();
+  const now = Date.now();
+  if (left >= START_HINTS) at = now;
+  else {
+    const back = Math.floor((now - at) / HINT_REFILL_MS);
+    if (back > 0) {
+      left = Math.min(START_HINTS, left + back);
+      at = left >= START_HINTS ? now : at + back * HINT_REFILL_MS;
+    }
+  }
+  return { left, at };
+}
+
+function hintsLeft() {
+  return hintState().left;
+}
+
+// How long until the next free hint, as "1 h 20 min" or "35 min".
+function nextHintWait() {
+  const { left, at } = hintState();
+  if (left >= START_HINTS) return '';
+  const m = Math.max(1, Math.ceil((at + HINT_REFILL_MS - Date.now()) / 60000));
+  return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`;
 }
 
 function setHintsLeft(n) {
-  progress.hint = { left: Math.max(0, n) };
+  const { left, at } = hintState();
+  // Dropping below 5 starts the clock for the next free one.
+  progress.hint = { left: Math.max(0, n), at: left >= START_HINTS ? Date.now() : at };
   save('cube', progress);
 }
 
@@ -808,7 +836,7 @@ function onCleared() {
     progress.level = S.def.level + 1;
     noteLevelDone('cube', progress.level);
     if (S.def.level % HINT_EVERY === 0) {
-      progress.hint = { left: hintsLeft() + 1 };
+      setHintsLeft(hintsLeft() + 1);
       S.earnedHint = true;
     }
   }
@@ -1252,7 +1280,16 @@ async function doHint() {
   if (!S.loaded) {
     if (hintsLeft() > 0) setHintsLeft(hintsLeft() - 1);
     else {
-      // Out of hints: each one costs a wheel spin.
+      // Out of hints: the first tap says when a free one comes back, and a
+      // second tap spins the wheel for one.
+      const now = performance.now();
+      if (now - S.hintArmed > 2500) {
+        S.hintArmed = now;
+        showToast(`Out of hints. A free one comes back in ${nextHintWait()}. Tap Hint again to spin for one now.`, 2500);
+        return;
+      }
+      S.hintArmed = -1e9;
+      hideToast();
       S.spinning = true;
       try {
         await spinWheel({ title: 'Spin for a hint', sub: 'Whatever you land on, you get a hint afterwards.' });
@@ -1563,6 +1600,10 @@ function init() {
   });
   registerSW();
   trackPlayTime('cube');
+  // Free hints come back over time, so the Hint label is refreshed now and
+  // then, and whenever the app comes back to the front.
+  setInterval(() => S.board && updateLabels(), 30000);
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && S.board && updateLabels());
   startLevel(progress.level);
 
   // A small hook for automated testing in a desktop browser.

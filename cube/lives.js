@@ -16,10 +16,12 @@ export const HEARTS = 2;
 export const CONTINUES = 3; // wheel spins to keep going, per level
 // Hints (the same rules as Water Sort's undos, December 3): one supply that
 // carries over from level to level. She starts with 5 and earns one more
-// each time she first finishes a level that is a multiple of 5. Once it is
-// empty, each hint costs a wheel spin. A free, unlimited hint would make
-// hearts pointless.
+// each time she first finishes a level that is a multiple of 5. While she
+// has fewer than 5, a free one comes back every 2 hours (December 4), even
+// with the app closed. Once it is empty, each hint costs a wheel spin. A
+// free, unlimited hint would make hearts pointless.
 export const START_HINTS = 5;
+export const HINT_REFILL_MS = 2 * 60 * 60 * 1000;
 export const HINT_EVERY = 5;
 export const MAX_LIVES = 5;
 export const REFILL_MS = 30 * 60 * 1000;
