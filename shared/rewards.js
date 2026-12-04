@@ -189,7 +189,7 @@ async function readLetter(file) {
       : `${API}/${file.id}?alt=media&key=${REWARDS.apiKey}`;
   const res = await fetchWithin(url, 12000);
   if (!res.ok) throw new Error(`Drive said ${res.status}`);
-  const text = (await res.text()).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
+  const text = (await res.text()).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim(); // Google's export doubles the blank lines
   if (text) save('rewards.letter', { text, at: Date.now() });
   return text;
 }
