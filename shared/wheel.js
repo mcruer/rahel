@@ -6,11 +6,18 @@
 // longer. Where it stops is still chosen fairly: the slice is picked first,
 // and the spin is aimed at it.
 //
-// Eight equal slices, so the odds she sees are the real odds: two family
-// photos, two weird stories, and one each of cats, strange photos,
-// affirmations and yucky stuff (1 in 8).
+// The slices are drawn at their real odds, so what she sees is what she
+// gets: two family photos, two weird stories, and one each of cats and
+// strange photos (affirmations were taken off on December 4, until Geordie
+// has written some). Yucky stuff changes size (decided December 4):
+// - it is not on the wheel until she has landed on every other kind at
+//   least once,
+// - then it is a full-size slice (1 in 7) until she has landed on it 3
+//   times,
+// - after that it shrinks to a sliver (about 3%).
 
 import { noteSpin } from './stats.js';
+import { load, save } from './storage.js';
 import { pickReward, unlock } from './rewards.js';
 import { sfx, unlockAudio } from './sound.js';
 import { haptic } from './haptics.js';
@@ -21,13 +28,44 @@ const SLICES = [
   { cat: 'family', label: 'Family', icon: '\u{1F4F8}', color: '#ff9f7a' },
   { cat: 'weird', label: 'Weird', icon: '\u{1F9DF}', color: '#9b7bff' },
   { cat: 'cats', label: 'Cats', icon: '\u{1F431}', color: '#ffd166' },
-  { cat: 'affirmation', label: 'Love', icon: '\u{1F49B}', color: '#7ed6a5' },
   { cat: 'yucky', label: 'Yucky', icon: '\u{1F6BD}', color: '#8a8f5a' },
   { cat: 'strange', label: 'Strange', icon: '\u{1F916}', color: '#6fc3ff' },
   { cat: 'family', label: 'Family', icon: '\u{1F4F8}', color: '#ff8fb0' },
   { cat: 'weird', label: 'Weird', icon: '\u{1F9DF}', color: '#b48cff' },
 ];
-const SEG = (Math.PI * 2) / SLICES.length;
+const TAU = Math.PI * 2;
+const YUCKY_FULL_TIMES = 3; // landings at full size before it shrinks
+const YUCKY_SMALL_SHARE = 0.03;
+
+// How many times she has landed on each kind (real spins only).
+const landedCounts = () => load('wheel.landed', {});
+function countLanding(cat) {
+  const c = landedCounts();
+  c[cat] = (c[cat] || 0) + 1;
+  save('wheel.landed', c);
+}
+
+// The wheel as it is right now: each slice with its start angle and size.
+// Test spins from the developer tools always show the full wheel.
+export function wheelLayout(full = false) {
+  const counts = landedCounts();
+  const others = [...new Set(SLICES.map((sl) => sl.cat).filter((c) => c !== 'yucky'))];
+  const otherSlices = SLICES.filter((sl) => sl.cat !== 'yucky').length;
+  let yucky = 1;
+  if (full) yucky = 1;
+  else if (others.some((c) => !counts[c])) yucky = 0;
+  else if ((counts.yucky || 0) >= YUCKY_FULL_TIMES) yucky = (YUCKY_SMALL_SHARE * otherSlices) / (1 - YUCKY_SMALL_SHARE);
+  const list = SLICES.filter((sl) => sl.cat !== 'yucky' || yucky > 0);
+  const weights = list.map((sl) => (sl.cat === 'yucky' ? yucky : 1));
+  const total = weights.reduce((a, b) => a + b, 0);
+  let a0 = 0;
+  return list.map((sl, i) => {
+    const size = (weights[i] / total) * TAU;
+    const out = { ...sl, a0, size, weight: weights[i] };
+    a0 += size;
+    return out;
+  });
+}
 // Turning speeds are in radians a second (about 6.3 is one turn a second).
 const MIN_SPEED = 5; // slower than this when she lets go is not a spin
 const MAX_SPEED = 30; // a swipe faster than this counts as this fast
@@ -58,7 +96,7 @@ function build() {
   document.body.appendChild(root);
 }
 
-function drawWheel(canvas, angle, highlight = -1) {
+function drawWheel(canvas, angle, layout, highlight = -1) {
   const size = canvas.clientWidth;
   if (size < 20) return; // not on screen (for example when skipping the spin)
   const dpr = Math.min(3, window.devicePixelRatio || 1);
@@ -73,8 +111,9 @@ function drawWheel(canvas, angle, highlight = -1) {
   g.save();
   g.translate(r, r);
   g.rotate(angle);
-  SLICES.forEach((s, i) => {
-    const a0 = -Math.PI / 2 + i * SEG;
+  layout.forEach((s, i) => {
+    const a0 = -Math.PI / 2 + s.a0;
+    const SEG = s.size;
     g.beginPath();
     g.moveTo(0, 0);
     g.arc(0, 0, r - 4, a0, a0 + SEG);
@@ -92,11 +131,17 @@ function drawWheel(canvas, angle, highlight = -1) {
     g.rotate(a0 + SEG / 2);
     g.textAlign = 'right';
     g.textBaseline = 'middle';
-    g.font = `${Math.round(r * 0.17)}px -apple-system, system-ui, sans-serif`;
-    g.fillText(s.icon, r - 14, 0);
-    g.fillStyle = 'rgba(40,20,50,0.85)';
-    g.font = `700 ${Math.round(r * 0.1)}px -apple-system, system-ui, sans-serif`;
-    g.fillText(s.label, r - 14 - r * 0.2, 1);
+    if (SEG < 0.4) {
+      // A sliver: just a small icon at the rim.
+      g.font = `${Math.round(r * 0.08)}px -apple-system, system-ui, sans-serif`;
+      g.fillText(s.icon, r - 10, 0);
+    } else {
+      g.font = `${Math.round(r * 0.17)}px -apple-system, system-ui, sans-serif`;
+      g.fillText(s.icon, r - 14, 0);
+      g.fillStyle = 'rgba(40,20,50,0.85)';
+      g.font = `700 ${Math.round(r * 0.1)}px -apple-system, system-ui, sans-serif`;
+      g.fillText(s.label, r - 14 - r * 0.2, 1);
+    }
     g.restore();
   });
   g.restore();
@@ -116,9 +161,10 @@ const SINGLE_PHOTO_MS = 4000;
 const RUN_PHOTO_MS = 600;
 
 // The slice under the pointer (at the top) for a given wheel angle.
-const sliceAt = (angle) => {
-  const a = (((-angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2));
-  return Math.floor(a / SEG) % SLICES.length;
+const sliceAt = (angle, layout) => {
+  const a = ((-angle % TAU) + TAU) % TAU;
+  const i = layout.findIndex((s) => a >= s.a0 && a < s.a0 + s.size);
+  return i < 0 ? layout.length - 1 : i;
 };
 
 // Shows the wheel. title/sub describe what the spin is for. Resolves with
@@ -144,20 +190,21 @@ export function spinWheel({ title = 'Spin the wheel', sub = '', land = '', skip 
   panel.classList.remove('hidden', 'shake');
   rewardPanel.classList.add('hidden');
   root.classList.remove('hidden');
+  const layout = wheelLayout(dev);
   let angle = Math.random() * Math.PI * 2;
-  let lastSlice = sliceAt(angle);
+  let lastSlice = sliceAt(angle, layout);
   let state = 'ready'; // ready, dragging, spinning, done
-  requestAnimationFrame(() => drawWheel(canvas, angle));
+  requestAnimationFrame(() => drawWheel(canvas, angle, layout));
 
   // A click as each slice passes the pointer, while dragging or spinning.
   const turnTo = (a) => {
     angle = a;
-    const at = sliceAt(angle);
+    const at = sliceAt(angle, layout);
     if (at !== lastSlice) {
       lastSlice = at;
       sfx.tick();
     }
-    drawWheel(canvas, angle);
+    drawWheel(canvas, angle, layout);
   };
 
   return new Promise((resolve) => {
@@ -232,11 +279,14 @@ export function spinWheel({ title = 'Spin the wheel', sub = '', land = '', skip 
       state = 'spinning';
       haptic('light');
       hint.classList.add('hidden');
-      // Choose the slice fairly first, then aim the spin at it.
-      let target = Math.floor(Math.random() * SLICES.length);
-      const wanted = SLICES.map((sl, i) => i).filter((i) => SLICES[i].cat === land);
+      // Choose the slice fairly first (by its size), then aim the spin at it.
+      let target = 0;
+      let roll = Math.random() * layout.reduce((a, s) => a + s.weight, 0);
+      while (target < layout.length - 1 && roll >= layout[target].weight) roll -= layout[target++].weight;
+      const wanted = layout.map((sl, i) => i).filter((i) => layout[i].cat === land);
       if (wanted.length) target = wanted[Math.floor(Math.random() * wanted.length)];
-      const centre = (target + 0.5) * SEG + (Math.random() - 0.5) * SEG * 0.7;
+      const t = layout[target];
+      const centre = t.a0 + t.size * (0.5 + (Math.random() - 0.5) * 0.7);
       const start = angle;
       const dir = Math.sign(speed);
       // How far to the target going this way, less than one turn.
@@ -257,14 +307,15 @@ export function spinWheel({ title = 'Spin the wheel', sub = '', land = '', skip 
         const e = 1 - Math.pow(1 - p, k);
         turnTo(start + (end - start) * e);
         if (p < 1) requestAnimationFrame(step);
-        else landed(SLICES[sliceAt(angle)], sliceAt(angle));
+        else landed(layout[sliceAt(angle, layout)], sliceAt(angle, layout));
       };
       requestAnimationFrame(step);
     };
 
     const landed = (slice, index) => {
       state = 'done';
-      drawWheel(canvas, angle, index);
+      if (!dev) countLanding(slice.cat);
+      drawWheel(canvas, angle, layout, index);
       if (slice.cat === 'yucky') {
         result.textContent = '\u{1F6BD} Yucky stuff! \u{1F6BD}';
         result.classList.add('yucky');

@@ -47,6 +47,27 @@
       </div>
     </main>
 
+    <!-- The birthday password: shown on the first open, until the secret
+         word has been typed in (it unlocks the photos from Drive). -->
+    <div class="overlay gate hidden" id="gate">
+      <div class="card gate-card">
+        <div class="gate-icon" aria-hidden="true">🎂</div>
+        <h2>Prove it’s your birthday</h2>
+        <p>Type in the password to open your present.</p>
+        <form id="gate-form" autocomplete="off">
+          <input class="gate-input" id="gate-input" type="password" placeholder="Password" autocapitalize="none" autocorrect="off" spellcheck="false" />
+          <p class="gate-note" id="gate-note" aria-live="polite"></p>
+          <button class="primary-btn" type="submit">Open my present</button>
+        </form>
+      </div>
+      <div class="card gate-card hidden" id="gate-done">
+        <div class="gate-icon" aria-hidden="true">🎉</div>
+        <h2>Happy birthday, Rahel!</h2>
+        <p id="gate-message">Your present is unlocked. Have fun!</p>
+        <button class="primary-btn" id="gate-play" type="button">Let’s play</button>
+      </div>
+    </div>
+
     <div class="overlay hidden" id="stats">
       <div class="card stats-card">
         <h2>Your stats</h2>
@@ -63,6 +84,7 @@
       import { registerSW } from './shared/pwa.js';
       import { readLives, msToNextLife, formatWait, MAX_LIVES } from './cube/lives.js';
       import { summary, formatTime, flushStats } from './shared/stats.js';
+      import { REWARDS } from './shared/rewards-config.js';
 
       const water = load('water', {});
       const level = Number.isInteger(water.level) && water.level > 0 ? water.level : 1;
@@ -108,6 +130,32 @@
       });
       document.getElementById('stats-close').addEventListener('click', () => statsBox.classList.add('hidden'));
       flushStats();
+
+      // The birthday password (December 4). Until the secret word has been
+      // typed in, the home screen asks for it first. It unlocks the photos
+      // in Geordie's Drive folder, so the wheel never has to ask.
+      const configured = !!REWARDS.root && !!REWARDS.apiKey && !REWARDS.apiKey.startsWith('PASTE');
+      if (configured && !load('rewards.root', '')) {
+        const gate = document.getElementById('gate');
+        gate.classList.remove('hidden');
+        const input = document.getElementById('gate-input');
+        const note = document.getElementById('gate-note');
+        document.getElementById('gate-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          if (!input.value.trim()) return;
+          note.textContent = 'Checking…';
+          const { unlock } = await import('./shared/rewards.js');
+          if (await unlock(input.value)) {
+            input.blur();
+            document.getElementById('gate-form').parentElement.classList.add('hidden');
+            document.getElementById('gate-done').classList.remove('hidden');
+          } else {
+            note.textContent = 'Nope, that’s not it. Try again.';
+            input.select();
+          }
+        });
+        document.getElementById('gate-play').addEventListener('click', () => gate.classList.add('hidden'));
+      }
       registerSW({ reloadImmediately: true });
       document.addEventListener('gesturestart', (e) => e.preventDefault());
     </script>

@@ -18,7 +18,8 @@ This is the running list of what is left before Rahel's birthday on **December 4
 - [x] Merge the longer weird stories from the other session (December 3: 200 stories, version 0.7.1).
 - [ ] **Add a prisoner photo** for the yucky round: put a photo in the main rewards folder (not in a subfolder) and name it starting with "Prisoner", for example "Prisoner.jpg". Until then, a placeholder face is used.
 - [ ] **Fill the reward folders:** family photos, cat photos, strange AI-ified photos, yucky bathroom photos (your own, AI-made or freely licensed, not random internet photos), affirmations, and any extra weird stories.
-- [ ] Enter the passphrase on Rahel's phone once.
+- [ ] The birthday password: the home screen asks Rahel for it the first time she opens the app (December 4). Tell her the password, or let her guess. If you already entered it on her phone, the card will not show.
+- [ ] Write affirmations, then ask Claude to put the slice back on the wheel.
 
 ## Test on a real iPhone
 
